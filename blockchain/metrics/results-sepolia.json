@@ -1,0 +1,187 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "date": "2026-12-04T08:59:36.597Z",
+  "runs": 5,
+  "deployGas": {
+    "IssuerRegistry": 4090917,
+    "CredentialRegistry": 5970247
+  },
+  "issue": {
+    "gas": {
+      "n": 5,
+      "mean": 5246524.4,
+      "min": 5246486,
+      "max": 5246546,
+      "median": 5246534
+    },
+    "confirmMs": {
+      "n": 5,
+      "mean": 17359.25,
+      "min": 8077.54,
+      "max": 30225.13,
+      "median": 18335.29
+    },
+    "feeEth": {
+      "n": 5,
+      "mean": 0.000004596733899484,
+      "min": 0.000004309576479076,
+      "max": 0.000004757158294616,
+      "median": 0.0000046494358932
+    },
+    "gasPriceGwei": {
+      "n": 5,
+      "mean": 0.0008761484,
+      "min": 0.000821414,
+      "max": 0.000906724,
+      "median": 0.0008862
+    }
+  },
+  "revoke": {
+    "gas": {
+      "n": 2,
+      "mean": 42413,
+      "min": 42407,
+      "max": 42419,
+      "median": 42419
+    },
+    "confirmMs": {
+      "n": 2,
+      "mean": 11453.12,
+      "min": 10407.55,
+      "max": 12498.69,
+      "median": 12498.69
+    },
+    "feeEth": {
+      "n": 2,
+      "mean": 3.2228854089e-8,
+      "min": 3.1474560214e-8,
+      "max": 3.2983147964e-8,
+      "median": 3.2983147964e-8
+    }
+  },
+  "verify": {
+    "validMs": {
+      "n": 5,
+      "mean": 433.88,
+      "min": 369.8,
+      "max": 514.3,
+      "median": 423.7
+    },
+    "revokedMs": {
+      "n": 2,
+      "mean": 404.25,
+      "min": 399.8,
+      "max": 408.7,
+      "median": 408.7
+    },
+    "costEth": 0
+  },
+  "signMs": {
+    "n": 5,
+    "mean": 23.07,
+    "min": 10.97,
+    "max": 60.89,
+    "median": 14.36
+  },
+  "readDecryptMs": {
+    "n": 5,
+    "mean": 279.64,
+    "min": 258.01,
+    "max": 295.64,
+    "median": 283.14
+  },
+  "fieldProofMs": {
+    "n": 5,
+    "mean": 137.77,
+    "min": 128.05,
+    "max": 142.69,
+    "median": 138.43
+  },
+  "payload": {
+    "jwtChars": {
+      "n": 5,
+      "mean": 964,
+      "min": 964,
+      "max": 964,
+      "median": 964
+    },
+    "qrChars": {
+      "n": 5,
+      "mean": 993,
+      "min": 993,
+      "max": 993,
+      "median": 993
+    },
+    "recordBytes": {
+      "n": 5,
+      "mean": 1280,
+      "min": 1280,
+      "max": 1280,
+      "median": 1280
+    }
+  },
+  "onChainBytesPerCredential": 1472,
+  "baselineV1": {
+    "issueGas": 257076.4,
+    "revokeGas": 42371.6,
+    "issueConfirmMedianMs": 12041.46,
+    "verifyMedianMs": 166.6,
+    "bytes": 64
+  },
+  "detection": {
+    "tampered": {
+      "total": 20,
+      "detected": 20
+    },
+    "forgedIssuer": {
+      "total": 5,
+      "detected": 5
+    },
+    "revoked": {
+      "total": 2,
+      "detected": 2
+    },
+    "genuine": {
+      "total": 3,
+      "accepted": 3
+    }
+  },
+  "transactions": [
+    {
+      "action": "issue",
+      "hash": "0x82edecaf9136df2a1d17d6904b81d97ebcb7fb95cdb1659ab6514f05ca94962d",
+      "link": "https://sepolia.etherscan.io/tx/0x82edecaf9136df2a1d17d6904b81d97ebcb7fb95cdb1659ab6514f05ca94962d"
+    },
+    {
+      "action": "issue",
+      "hash": "0xa80d7caf7e94dedd25ee004f2ad43ee4af726d66fb753bd812397be631240d84",
+      "link": "https://sepolia.etherscan.io/tx/0xa80d7caf7e94dedd25ee004f2ad43ee4af726d66fb753bd812397be631240d84"
+    },
+    {
+      "action": "issue",
+      "hash": "0xfd872b47eedc65bbeb776a842d559a47f775326136dd3e08b5e8a2ebdf7f65d5",
+      "link": "https://sepolia.etherscan.io/tx/0xfd872b47eedc65bbeb776a842d559a47f775326136dd3e08b5e8a2ebdf7f65d5"
+    },
+    {
+      "action": "issue",
+      "hash": "0x46abdc8a3e3cafb6ff05c8a9c87addc0b40665bd4d0d12f1cefd1180f53c21da",
+      "link": "https://sepolia.etherscan.io/tx/0x46abdc8a3e3cafb6ff05c8a9c87addc0b40665bd4d0d12f1cefd1180f53c21da"
+    },
+    {
+      "action": "issue",
+      "hash": "0x913b6a356fc43e4fea0a888e11d3ac2971dfac3b2853a0eb04d8f01af66a9e39",
+      "link": "https://sepolia.etherscan.io/tx/0x913b6a356fc43e4fea0a888e11d3ac2971dfac3b2853a0eb04d8f01af66a9e39"
+    },
+    {
+      "action": "revoke",
+      "hash": "0xf4c2d2225face6713517b64827af3d539da3f32e39c49734f22e738af437eaf6",
+      "link": "https://sepolia.etherscan.io/tx/0xf4c2d2225face6713517b64827af3d539da3f32e39c49734f22e738af437eaf6"
+    },
+    {
+      "action": "revoke",
+      "hash": "0x3560e96ef82cde18c2a5aa35b8c199857d4f7b7bdeb7219069952a6f419c76ca",
+      "link": "https://sepolia.etherscan.io/tx/0x3560e96ef82cde18c2a5aa35b8c199857d4f7b7bdeb7219069952a6f419c76ca"
+    }
+  ]
+}
