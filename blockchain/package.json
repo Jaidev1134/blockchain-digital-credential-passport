@@ -16,6 +16,9 @@
     "demo:sepolia": "hardhat run scripts/demo-flow.js --network sepolia",
     "storage:sepolia": "hardhat run scripts/show-storage.js --network sepolia",
     "metrics:sepolia": "cross-env RUNS=5 hardhat run scripts/metrics.js --network sepolia",
+    "attack": "hardhat run scripts/attack-demo.js",
+    "attack:local": "hardhat run scripts/attack-demo.js --network localhost",
+    "attack:sepolia": "cross-env ATTACK_N=2 hardhat run scripts/attack-demo.js --network sepolia",
     "export-env:local": "hardhat run scripts/export-web-env.js --network localhost",
     "export-env:sepolia": "hardhat run scripts/export-web-env.js --network sepolia"
   },
