@@ -12,3 +12,4 @@ blockchain/metrics/*localhost*
 .env.local
 web/.next/
 web/data/
+web/public/zxing_reader.wasm
