@@ -4,12 +4,13 @@ import { ethers } from "ethers";
 import Link from "next/link";
 import { config, txUrl } from "@/lib/config";
 import { connectWallet, getAuthHeader, getEncryptionKeys, writeCredentialRegistry, verifyLink } from "@/lib/wallet";
-import { getIssuerInfo, readCredentialRegistry, loadCredentials, listForIssuer, STATUS } from "@/lib/verify";
+import { getIssuerInfo, readCredentialRegistry, loadCredentials, listForIssuer, addressFromDid, STATUS } from "@/lib/verify";
 import { encryptRecord } from "@/lib/record";
 import QrCard from "@/components/QrCard";
 import StatusBadge from "@/components/StatusBadge";
 
 const STEPS = ["Sign in with your wallet", "University signs the credential", "Encrypt the full record for the student and the university", "Confirm the transaction in MetaMask", "Waiting for the blockchain to confirm"];
+const FIX_STEP = "Revoke the old credential (second MetaMask confirmation)";
 const isKey = (k) => /^0x[0-9a-fA-F]{64}$/.test(k || "") && !/^0x0{64}$/.test(k);
 const prettyError = (e) => (e?.code === "ACTION_REJECTED" ? "You rejected the request in your wallet." : e?.shortMessage || e?.reason || e?.message || String(e));
 
@@ -26,6 +27,7 @@ export default function IssuerPage() {
   const [busyHash, setBusyHash] = useState("");
   const [keyState, setKeyState] = useState({ registered: null, busy: false });
   const [studentKeyFound, setStudentKeyFound] = useState(null);
+  const [correcting, setCorrecting] = useState(null); // the credential being corrected: { credentialHash, fields }
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   // The list comes from the blockchain (credentialsIssuedBy) and is decrypted with the university's key.
@@ -103,13 +105,53 @@ export default function IssuerPage() {
       const t0 = performance.now();
       const rc = await tx.wait();
       const confirmMs = Math.round(performance.now() - t0);
-      setResult({ ...data, recordBytes: ethers.dataLength(encrypted), txHash: rc.hash, block: rc.blockNumber, gasUsed: rc.gasUsed.toString(), fee: ethers.formatEther(rc.gasUsed * rc.gasPrice), confirmMs, totalMs: Math.round(performance.now() - started) });
+      let replaced = null;
+      if (correcting) {
+        setStep(6);
+        try {
+          const rtx = await (await writeCredentialRegistry(wallet.signer).revoke(correcting.credentialHash)).wait();
+          replaced = { credentialHash: correcting.credentialHash, txHash: rtx.hash, changes: changedFields(correcting.fields, data) };
+          setCorrecting(null);
+        } catch (re) {
+          // The new credential is already on-chain; keep "correcting" so the clerk can revoke the old one from the list.
+          replaced = { credentialHash: correcting.credentialHash, failed: prettyError(re) };
+        }
+      }
+      setResult({ ...data, replaced, recordBytes: ethers.dataLength(encrypted), txHash: rc.hash, block: rc.blockNumber, gasUsed: rc.gasUsed.toString(), fee: ethers.formatEther(rc.gasUsed * rc.gasPrice), confirmMs, totalMs: Math.round(performance.now() - started) });
       setStep(0);
       refresh(wallet);
     } catch (err) {
       setError(prettyError(err));
       setStep(0);
     }
+  }
+
+  // Data on the blockchain cannot be edited. A correction = issue a new credential with the fixed data,
+  // then revoke the old one, so only the corrected version verifies as VALID.
+  function startCorrection(c) {
+    setError(""); setResult(null);
+    let address = "";
+    try { address = addressFromDid(c.subjectDid); } catch {}
+    setForm({
+      ...emptyForm,
+      studentAddress: address,
+      studentName: c.fields.name || "",
+      rollNo: c.fields.rollNo || "",
+      degree: c.fields.degree || "",
+      program: c.fields.program || "",
+      institution: c.fields.institution || "",
+      cgpa: c.fields.cgpa ?? "",
+      graduationYear: String(c.fields.graduationYear ?? ""),
+    });
+    setCorrecting({ credentialHash: c.credentialHash, fields: c.fields });
+    lookupStudentKey(address);
+    setTimeout(() => document.getElementById("issue-form")?.scrollIntoView({ behavior: "smooth" }), 0);
+  }
+
+  function cancelCorrection() {
+    setCorrecting(null);
+    setForm((f) => ({ ...emptyForm, institution: info?.name || f.institution }));
+    setStudentKeyFound(null);
   }
 
   async function revoke(hash) {
@@ -125,6 +167,13 @@ export default function IssuerPage() {
   }
 
   const approved = info?.active;
+  const steps = correcting ? [...STEPS, FIX_STEP] : STEPS;
+
+  // Which fields differ between the old record and the newly signed one (for the result card).
+  function changedFields(oldFields, data) {
+    const now = { name: form.studentName, rollNo: form.rollNo, degree: form.degree, program: form.program, institution: form.institution, cgpa: form.cgpa, graduationYear: form.graduationYear };
+    return Object.keys(now).filter((k) => String(oldFields[k] ?? "").trim() !== String(now[k] ?? "").trim()).map((k) => ({ field: k, from: oldFields[k] ?? "-", to: now[k] || "-" }));
+  }
 
   return (
     <>
@@ -155,8 +204,16 @@ export default function IssuerPage() {
       </div>
 
       {wallet && approved && (
-        <form className="card" onSubmit={issue}>
-          <h3>2. Create a credential</h3>
+        <form className="card" id="issue-form" onSubmit={issue}>
+          <h3>{correcting ? "2. Correct a credential" : "2. Create a credential"}</h3>
+          {correcting && (
+            <div className="note">
+              Correcting <span className="mono">{correcting.credentialHash.slice(0, 14)}…</span>. Records on the blockchain can never be edited, so this
+              <b> issues a new credential</b> with the fixed details and then <b>revokes the old one</b>. MetaMask will ask you to confirm two transactions.
+              The old QR will then show <b>Revoked</b>; the student gets a new QR.
+              <div style={{ marginTop: 8 }}><button type="button" className="btn btn-ghost btn-sm" onClick={cancelCorrection}>Cancel correction</button></div>
+            </div>
+          )}
           <div className="form-grid">
             <label className="field"><span>Student name</span><input type="text" required value={form.studentName} onChange={set("studentName")} placeholder="Full name" /></label>
             <label className="field"><span>Roll number</span><input type="text" value={form.rollNo} onChange={set("rollNo")} placeholder="BL.EN.U4CSE23…" /></label>
@@ -175,10 +232,10 @@ export default function IssuerPage() {
           <div className="row" style={{ marginBottom: 14 }}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setForm((f) => ({ ...f, studentAddress: wallet.address })); lookupStudentKey(wallet.address); }}>Use my connected address</button>
           </div>
-          <button className="btn" disabled={step > 0}>{step > 0 ? "Working…" : "Sign, encrypt & store on blockchain"}</button>
+          <button className="btn" disabled={step > 0}>{step > 0 ? "Working…" : correcting ? "Issue corrected credential & revoke the old one" : "Sign, encrypt & store on blockchain"}</button>
           {step > 0 && (
             <ol className="progress">
-              {STEPS.map((s, i) => <li key={s} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{i + 1 < step ? "✓ " : i + 1 === step ? "→ " : "· "}{s}</li>)}
+              {steps.map((s, i) => <li key={s} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{i + 1 < step ? "✓ " : i + 1 === step ? "→ " : "· "}{s}</li>)}
             </ol>
           )}
         </form>
@@ -186,7 +243,17 @@ export default function IssuerPage() {
 
       {result && (
         <div className="card">
-          <div className="row spread"><h3>Credential issued</h3><StatusBadge status="VALID" /></div>
+          <div className="row spread"><h3>{result.replaced ? "Corrected credential issued" : "Credential issued"}</h3><StatusBadge status="VALID" /></div>
+          {result.replaced && (result.replaced.failed ? (
+            <p className="error">The new credential is on-chain, but revoking the old one failed ({result.replaced.failed}). Revoke <span className="mono">{result.replaced.credentialHash.slice(0, 14)}…</span> from the list below.</p>
+          ) : (
+            <div className="note">
+              Old credential <span className="mono">{result.replaced.credentialHash.slice(0, 14)}…</span> revoked
+              {txUrl(result.replaced.txHash) && <> (<a href={txUrl(result.replaced.txHash)} target="_blank" rel="noreferrer">transaction</a>)</>}. Its QR now verifies as <b>Revoked</b>.
+              {result.replaced.changes.length > 0 && <div style={{ marginTop: 6 }}>Changed: {result.replaced.changes.map((c) => <span key={c.field} className="mono"> {c.field}: {String(c.from)} → {String(c.to)};</span>)}</div>}
+              <div className="small muted" style={{ marginTop: 6 }}>Give the student the new QR below.</div>
+            </div>
+          ))}
           <div className="cred">
             <table className="kv"><tbody>
               <tr><th>Transaction</th><td className="mono">{txUrl(result.txHash) ? <a href={txUrl(result.txHash)} target="_blank" rel="noreferrer">{result.txHash}</a> : result.txHash}</td></tr>
@@ -219,6 +286,7 @@ export default function IssuerPage() {
                   <td><StatusBadge status={c.status} /></td>
                   <td><div className="row">
                     {!c.locked && <Link className="btn btn-ghost btn-sm" href={`/verify#${c.jwt}`}>Verify</Link>}
+                    {c.status === STATUS.VALID && !c.locked && <button className="btn btn-ghost btn-sm" disabled={step > 0} onClick={() => startCorrection(c)}>Correct</button>}
                     {c.status === STATUS.VALID && <button className="btn btn-danger btn-sm" disabled={busyHash === c.credentialHash} onClick={() => revoke(c.credentialHash)}>{busyHash === c.credentialHash ? "Revoking…" : "Revoke"}</button>}
                   </div></td>
                 </tr>

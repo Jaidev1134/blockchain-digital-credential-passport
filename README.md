@@ -143,6 +143,7 @@ The demonstration covers the credential lifecycle:
 - Detect tampered credentials
 - Detect forged issuers
 - Revoke a credential
+- Correct a credential (issue a fixed one, then revoke the old one)
 
 ### 3. Ethereum Sepolia Deployment
 
@@ -190,7 +191,7 @@ The project includes three main interfaces:
 
 | Page | Functionality |
 |---|---|
-| `/issuer` | University portal: signs, encrypts and stores credentials on-chain; lists and revokes them (read from the chain) |
+| `/issuer` | University portal: signs, encrypts and stores credentials on-chain; lists, corrects and revokes them (read from the chain) |
 | `/passport` | Student portal: reads and decrypts credentials from the chain, QR codes, and "share only one field" proofs |
 | `/verify` | Employer portal: scan, upload, or paste a credential or a single-field proof |
 

@@ -22,11 +22,13 @@ Run on **Sepolia** so the panel sees a real public blockchain. Keep a local run 
 | 8 | `/passport` → "CGPA only" | Scan the field QR → **Field proven: CGPA = …**, other fields hidden. **Simulate tampering: change the value** → proof fails. |
 | 9 | Terminal: `npm run demo:sepolia` step 9 (saved output) | Fake university → **Unknown issuer**. |
 | 10 | `/issuer` → Revoke | Revoke tx → `/verify` shows **Revoked**. |
+| 10b | `/issuer` → **Correct** (optional) | Change the CGPA and click **Issue corrected credential & revoke the old one** (two MetaMask confirmations). "Nothing on the chain is edited: a new credential is issued and the old one revoked." Old QR → **Revoked**, new QR → **Valid**. |
 | 11 | `npm run storage:sepolia` | Raw slots, the ciphertext slots, and the record decrypted with the university's key. |
 | 12 | Etherscan Read Contract / Events | `getRecord(hash)` shows the ciphertext; `credentialsOf`; `CredentialIssued` / `CredentialRevoked` history. |
 | 13 | Metrics table | v1 vs v2 gas, confirmation time, decrypt time, field-proof time, 100% detection. |
 
 ## Backup answers
+- **"What if the university entered the wrong CGPA?"** Records on the blockchain cannot be edited. The issuer page's **Correct** button issues a new credential with the fixed data and then revokes the old one, so the old QR shows **Revoked** and only the corrected one is **Valid**. Every change stays visible in the history. (Future work: one contract call that does both and links the old credential to its replacement.)
 - **"Why is confirmation about 12 s on Sepolia but milliseconds locally?"** Sepolia makes a new block every 12 seconds; a local chain mines instantly.
 - **"Is verification really free?"** Yes. `verify()`, `getRecord()` and `verifyField()` are `view` calls, so they send no transaction.
 - **"Why is issuing 13x more expensive than before?"** It now stores ~1.3 KB on-chain instead of 64 bytes. That is the price of having no database; issuing is rare and verifying stays free.
