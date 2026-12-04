@@ -149,6 +149,8 @@ def end_section(kind, label=""):
     for tag in ("w:titlePg", "w:pgNumType"):
         e = sp.find(qn(tag))
         if e is not None: sp.remove(e)
+    p.paragraph_format.space_before = Pt(0); p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
+    p._p.get_or_add_pPr().append(parse_xml('<w:rPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr>'))
     p._p.get_or_add_pPr().append(sp)
     SECTIONS.append((sp, kind, label))
 
@@ -171,12 +173,14 @@ for i, el in enumerate(cover_src):
     elif i == 7: set_text(el, "Blockchain and its Applications (23CSE335)")
     if i not in (3, 4, 5):
         sp_ = el.find(qn("w:pPr")).find(qn("w:spacing"))
-        if sp_ is not None: sp_.set(qn("w:before"), "100"); sp_.set(qn("w:after"), "100")
+        if sp_ is not None: sp_.set(qn("w:before"), "60"); sp_.set(qn("w:after"), "60")
     body.append(el)
 end_section("cover")
 
 # ===== FRONT MATTER =====
 for i, el in enumerate(ack_src):
+    for br in el.findall(".//" + qn("w:br")):
+        if br.get(qn("w:type")) == "page": br.getparent().remove(br)
     if i == 4:  # guide paragraph: replace placeholder run
         for t in el.iter(qn("w:t")):
             if "GUIDE NAME" in (t.text or "") or "DESIGNATION" in (t.text or ""):
@@ -202,33 +206,30 @@ def toc_line(text, key, level):
     fmt(p, align="left", after=0, line=1.0, indent=[0, 0.3, 0.6][level])
     pPr = p._p.get_or_add_pPr()
     pPr.append(parse_xml('<w:tabs xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:tab w:val="right" w:leader="dot" w:pos="8200"/></w:tabs>'))
-    runs(p, text, 11 if level else 12, bold=(level == 0))
-    r = p.add_run("\t" + str(PAGES.get(key, "…"))); r.font.size = Pt(11 if level else 12); r.font.name = FONT; r.bold = (level == 0)
+    runs(p, text, 10 if level else 11, bold=(level == 0))
+    r = p.add_run("\t" + str(PAGES.get(key, "…"))); r.font.size = Pt(10 if level else 11); r.font.name = FONT; r.bold = (level == 0)
 
 STRUCT = [
     ("CHAPTER 1 – INTRODUCTION", ["1.1 Introduction to Digital Credential Verification", "1.2 Motivation", "1.3 Objectives"]),
     ("CHAPTER 2 – LITERATURE REVIEW", ["2.1 Survey of Recent Work", "2.2 Research Gap"]),
     ("CHAPTER 3 – SYSTEM SPECIFICATIONS", ["3.1 Software Requirements", "3.2 Hardware Requirements"]),
-    ("CHAPTER 4 – SYSTEM DESIGN", ["4.1 High-Level Design: System Architecture", "4.2 Communication Flow", "4.3 Where the Student Data Lives", "4.4 Low-Level Design: Storage and Selective Disclosure", "4.5 Verification Flowchart"]),
-    ("CHAPTER 5 – SYSTEM IMPLEMENTATION", ["5.1 Modules Used with Description", "5.2 Deployment and User Interface"]),
+    ("CHAPTER 4 – SYSTEM DESIGN", ["4.1 High-Level Design: System Architecture", "4.2 Communication Flow", "4.3 Low-Level Design: Storage and Selective Disclosure", "4.4 Verification Flowchart"]),
+    ("CHAPTER 5 – SYSTEM IMPLEMENTATION", ["5.1 Modules Used with Description", "5.2 Deployment"]),
     ("CHAPTER 6 – SYSTEM TESTING", ["6.1 Unit and End-to-End Tests", "6.2 Security Attack Injection and Analysis"]),
-    ("CHAPTER 7 – RESULTS AND ANALYSIS", ["7.1 Performance on Ethereum Sepolia", "7.2 Detection Accuracy and Discussion"]),
+    ("CHAPTER 7 – RESULTS AND ANALYSIS", ["7.1 Performance on Ethereum Sepolia", "7.2 Accuracy and Discussion"]),
     ("CHAPTER 8 – CONCLUSION AND FUTURE SCOPE", ["8.1 Conclusion", "8.2 Limitations", "8.3 Future Scope"]),
 ]
-para("**TABLE OF CONTENTS**", size=16, align="center", after=6, line=1.0)
-para("**Page No.**", size=12, align="right", after=4, line=1.0)
+para("**TABLE OF CONTENTS**", size=14, align="center", after=0, line=1.0)
+para("**Page No.**", size=10, align="right", after=0, line=1.0)
 for name in ("ACKNOWLEDGEMENTS", "ABSTRACT", "LIST OF FIGURES", "LIST OF TABLES"):
     toc_line(name, name, 0)
 for ch, subs in STRUCT:
     toc_line(ch, ch, 0)
     for s in subs: toc_line(s, s, 1)
 toc_line("REFERENCES", "REFERENCES", 0)
-page_break()
-LOF_AT = len(body)  # placeholder index; lists are inserted after chapters are built
-para("**LIST OF FIGURES**", size=16, align="center", after=10, line=1.0)
+para("**LIST OF FIGURES**", size=12, align="center", before=6, after=2, line=1.0)
 LOF_ANCHOR = body[-1]
-page_break()
-para("**LIST OF TABLES**", size=16, align="center", after=10, line=1.0)
+para("**LIST OF TABLES**", size=12, align="center", before=6, after=2, line=1.0)
 LOT_ANCHOR = body[-1]
 end_section("front")
 
@@ -281,90 +282,72 @@ end_section("chapter", "CHAPTER 3 – SYSTEM SPECIFICATIONS")
 # ---- Chapter 4
 chapter(4, "SYSTEM DESIGN")
 h2("4.1 High-Level Design: System Architecture")
-para("Fig. 4.1 shows the four entities, the web application, MetaMask and the three smart contracts. The **admin** approves a university in the "
-     "**IssuerRegistry** (①). The **university** enters the student's details (②); the signing service signs the Verifiable Credential, the browser "
-     "encrypts it, and MetaMask sends one `issue()` transaction to the **CredentialRegistry** (③), which first checks that the sender is approved. The "
-     "**student** publishes an encryption key and reads and decrypts their records straight from the chain (④, ⑤), then shows a QR code to the "
-     "**employer** (⑥, ⑦), whose browser resolves the issuer's DID in the ERC-1056 registry and calls the free `verify()` or `verifyField()` (⑧, ⑨). "
-     "Solid arrows are signed transactions; dashed arrows are free reads.")
-figure("fig-architecture.png", "System architecture: entities, web application, MetaMask and smart contracts", width=5.75)
+para("Fig. 4.1 shows the entities, the web application, MetaMask and the smart contracts. The **admin** approves a university in the "
+     "**IssuerRegistry** (①). The **university** enters the student's details (②); the credential is signed as a W3C Verifiable Credential [11], "
+     "encrypted in the browser, and MetaMask sends one `issue()` transaction to the **CredentialRegistry** (③), which checks that the sender is approved. "
+     "The **student** publishes an encryption key and reads their records from the chain (④, ⑤), then shows a QR code to the **employer** (⑥, ⑦), "
+     "whose browser resolves the issuer's did:ethr [10] in the ERC-1056 registry [12] and calls the free `verify()` or `verifyField()` (⑧, ⑨).")
+figure("fig-architecture.png", "System architecture: entities, web application, MetaMask and smart contracts", width=4.7)
 h2("4.2 Communication Flow")
-para("Fig. 4.2 orders the messages in four phases. Only `registerEncryptionKey`, `issue` and `revoke` cost gas; the verifier only reads.")
-figure("fig-communication-flow.png", "Communication flow between entities and smart contracts (sequence diagram)", height=3.7)
-h2("4.3 Where the Student Data Lives")
-para("Table 4.1 compares three ways to keep the record on-chain. Plain text (A) is public forever [9]; a hash (B) still needs a database. We chose **C**: the full record on-chain, readable only by the student and the university.")
-table(["Option", "On-chain content", "Readable by anyone?", "Privacy", "Decision"], OPTIONS, [1.3, 1.35, 1.0, 1.4, 0.7],
-      "Design options for storing the student record", size=9)
-h2("4.4 Low-Level Design: Storage and Selective Disclosure")
-para("Fig. 4.3 shows one credential in contract storage. Each wallet's X25519 key comes from a MetaMask signature, so no new password is needed. Each field is a leaf `keccak256(field, value, salt)`; the Merkle root of the seven leaves (`fieldsRoot`) is signed and stored, so the student can prove only the CGPA with its salt and three sibling hashes.")
-figure("fig-onchain-storage.png", "On-chain storage of one credential and the encrypted record layout", width=4.4)
-h2("4.5 Verification Flowchart")
-para("Fig. 4.4 shows the verifier's decisions: a broken signature or an issuer or holder mismatch gives **Tampered**, a credential not anchored by an "
-     "approved issuer gives **Unknown issuer**, a revoked one **Revoked**, otherwise **Valid**. One-field proofs take the right-hand branch.")
-figure("fig-verification-flowchart.png", "Verification flowchart for whole credentials and one-field proofs", height=2.7)
+para("Fig. 4.2 orders the messages in four phases: issue, open passport, verify and revoke. Only `registerEncryptionKey`, `issue` and `revoke` cost gas.")
+figure("fig-communication-flow.png", "Communication flow between entities and smart contracts (sequence diagram)", height=2.95)
+h2("4.3 Low-Level Design: Storage and Selective Disclosure")
+para("Plain text on-chain would be public forever [9] and a hash alone still needs a database, so the whole signed credential is stored on-chain "
+     "**encrypted** (about 1.5 KB) with tweetnacl [14] for the student and the university, whose X25519 keys come from a MetaMask signature. Each field is a salted leaf `keccak256(field, value, salt)`; their Merkle root "
+     "`fieldsRoot` is signed and stored, so a student can prove only the CGPA with its salt and three sibling hashes.")
+h2("4.4 Verification Flowchart")
+para("Fig. 4.3 gives **Tampered**, **Unknown issuer**, **Revoked** or **Valid**.", after=0)
+figure("fig-verification-flowchart.png", "Verification flowchart for whole credentials and one-field proofs", height=1.95)
 end_section("chapter", "CHAPTER 4 – SYSTEM DESIGN")
 
 # ---- Chapter 5
 chapter(5, "SYSTEM IMPLEMENTATION")
 h2("5.1 Modules Used with Description")
 mods = [
-    ("Smart contracts.", "`IssuerRegistry.sol` and `CredentialRegistry.sol` (Solidity 0.8.24) with custom errors and access checks (Table 5.1); issuer, issue and revoke times are packed into one slot; events give an audit trail."),
-    ("Identity and credentials.", "`/api/sign` builds a W3C VC with the student's did:ethr as subject, adds `fieldsRoot` and signs it as a JWT (ES256K). The credential hash is keccak256 of the JWT."),
-    ("Encryption and Merkle proofs (record.js).", "Key derivation from a wallet signature; tweetnacl hybrid encryption (random content key in secretbox, wrapped with box for each recipient); salted leaves, Merkle tree and proofs."),
-    ("Wallet connection (wallet.js).", "`eth_requestAccounts`, switching to Sepolia, a time-limited login signature for the signing service, the key-derivation signature, and transactions through ethers.js."),
-    ("Web pages.", "`/issuer` issues, lists, corrects and revokes; `/passport` decrypts records and makes whole-credential or one-field QR codes; `/verify` scans or uploads a QR and runs Fig. 4.4."),
-    ("Scripts.", "Deploy, add-issuer, a 10-step demo, a raw-storage dump, metrics and the attack demo of Section 6.2."),
+    ("Smart contracts:", "`IssuerRegistry.sol` and `CredentialRegistry.sol` (Solidity 0.8.24) with access checks and events (Table 5.1)."),
+    ("Identity and credentials:", "`/api/sign` signs a W3C VC with the student's did:ethr as subject and `fieldsRoot` as a JWT (ES256K)."),
+    ("Encryption and proofs (record.js):", "key derivation, tweetnacl hybrid encryption, salted leaves and Merkle proofs."),
+    ("Wallet connection (wallet.js):", "`eth_requestAccounts`, switch to Sepolia, login and key-derivation signatures, ethers.js transactions."),
+    ("Web pages:", "`/issuer` issues, corrects and revokes; `/passport` decrypts and makes QR codes; `/verify` scans a QR (Fig. 5.1)."),
 ]
 for name, desc in mods:
-    p = add_p(); runs(p, f"**{name}** {desc}"); fmt(p, after=3, line=1.4)
-table(["Contract", "Function", "Who can call", "Purpose"], CONTRACT_FUNCS, [1.2, 1.95, 1.0, 1.6], "Smart contract functions and access control", size=9)
-h2("5.2 Deployment and User Interface")
-para("Both contracts were deployed to Sepolia and source-verified on Etherscan: IssuerRegistry `0x6113…a27b`, CredentialRegistry `0x0e0e…8Cbd`; the shared "
-     "ERC-1056 registry `0x03d5…3818` is reused. Fig. 5.1 shows the student passport decrypting the record and proving only the CGPA; Fig. 5.2 shows the "
-     "verifier accepting the genuine credential and flagging a copy with the CGPA changed to 9.99 as Tampered.")
-figure("shot-pair-passport-proof.png", "Student passport sharing only the CGPA (left) and the verifier proving it on-chain (right)", width=5.75)
-figure("shot-pair-valid-tampered.png", "Verifier: genuine credential Valid (left); edited credential Tampered (right)", width=5.75)
+    p = add_p(); runs(p, f"**{name}** {desc}"); fmt(p, after=1, line=1.15)
+table(["Contract", "Function", "Who can call"], [
+    ("IssuerRegistry", "addIssuer / removeIssuer / transferAdmin", "admin only"),
+    ("IssuerRegistry", "isActiveIssuer(address)", "view (free)"),
+    ("CredentialRegistry", "registerEncryptionKey(bytes32)", "any wallet"),
+    ("CredentialRegistry", "issue(hash, subjectHash, fieldsRoot, record)", "approved issuer"),
+    ("CredentialRegistry", "revoke(hash)", "original issuer only"),
+    ("CredentialRegistry", "verify / verifyField / getRecord / credentialsOf", "view (free)"),
+], [1.5, 3.3, 1.3], "Smart contract functions and access control", size=9)
+h2("5.2 Deployment")
+para("Both contracts are deployed on Sepolia [15] and verified on Etherscan: IssuerRegistry `0x6113…a27b`, CredentialRegistry `0x0e0e…8Cbd`.")
+figure("shot-pair-valid-tampered.png", "Verifier: genuine credential Valid (left); CGPA edited to 9.99, Tampered (right)", width=4.0)
 end_section("chapter", "CHAPTER 5 – SYSTEM IMPLEMENTATION")
 
 # ---- Chapter 6
 chapter(6, "SYSTEM TESTING")
 h2("6.1 Unit and End-to-End Tests")
-para("**27 Hardhat unit tests pass** with 100% line coverage of both production contracts (Table 6.1). A Playwright browser test drives the real application "
-     "with a test wallet through issue, decrypt, CGPA proof, tampering, revocation and phone layout (12/12 checks); the **Correct** flow passes 4/4 checks, and "
-     "50 of 50 dense QR images were decoded on upload.")
-table(["Group", "Tests", "What is checked"], [
-    ("IssuerRegistry, admin hand-over", "7", "add/remove issuers, non-admins blocked, duplicates rejected, transferAdmin"),
-    ("Issue, revoke, verify", "8", "unapproved issuer and duplicates rejected, only the original issuer revokes, removed issuer flagged"),
-    ("Full record, disclosure, storage", "8", "record and indexes stored, size limits, encryption round-trip, every field proven, wrong value or salt rejected"),
-    ("Security attack", "4", "vulnerable copy attackable; real contract blocks a stranger and another university"),
-], [1.75, 0.5, 3.5], "Unit tests (27 passing)", size=9)
+para("**27 Hardhat unit tests pass** (100% line coverage): issuers (7), issue/revoke/verify (8), record and disclosure (8), attack (4). "
+     "A Playwright browser test with a test wallet passes 12/12 checks.")
 h2("6.2 Security Attack Injection and Analysis")
-para("**Injected attack: unauthorized revocation (broken access control, OWASP SC01 [13]).** `VulnerableCredentialRegistry` is a copy of our contract with "
-     "the original-issuer check removed from `revoke()` (Fig. 6.1). The university issued five genuine credentials into both contracts; a wallet that is not "
-     "a university then revoked them.")
-figure("fig-attack.png", "Injected access-control vulnerability and its effect, compared with the real contract", width=5.75)
-para("**Effect and resolution.** The vulnerable contract let the attacker revoke 5/5 credentials in 94 ms, so every employer would see genuine graduates "
-     "as Revoked. Our contract rejected all five with `NotOriginalIssuer()`, even from another approved university (Table 6.2). The plan: keep the "
-     "per-record owner check with regression tests, alert when a revoker differs from the issuer (5/5 flagged), move the admin to a multi-signature "
-     "wallet via `transferAdmin`, and audit before mainnet. A second, privacy attack guessed a hidden CGPA from an unsalted field hash in 812 tries; "
-     "our salted leaves defeated the same search.")
-table(["Attack", "Vulnerable version", "Our contract / scheme"], ATTACK_TABLE, [1.8, 2.0, 1.95], "Attack results (local chain)", size=9)
+para("**Injected attack: unauthorized revocation (broken access control, OWASP SC01 [13]).** `VulnerableCredentialRegistry` is our contract with "
+     "the original-issuer check removed from `revoke()` (Fig. 6.1); five genuine credentials were issued into both contracts and then revoked by a stranger.")
+figure("fig-attack.png", "Injected access-control vulnerability and its effect, compared with the real contract", width=4.3)
+para("**Effect and resolution.** The vulnerable contract lost 5/5 credentials in 94 ms; ours rejected all five with `NotOriginalIssuer()`, even from "
+     "another approved university. Plan: keep the owner check with regression tests, alert when a revoker differs from the issuer (5/5 flagged), and "
+     "use a multi-signature admin. A privacy attack recovered a hidden unsalted CGPA in 812 guesses; our salted leaves resisted 1,001.")
 end_section("chapter", "CHAPTER 6 – SYSTEM TESTING")
 
 # ---- Chapter 7
 chapter(7, "RESULTS AND ANALYSIS")
 h2("7.1 Performance on Ethereum Sepolia")
-para("Credentials were issued, verified and revoked five times on Sepolia, comparing the hash-only design (v1) with the full encrypted record (v2) "
-     "(Table 7.1, Figs. 7.1 and 7.2).")
+para("Each operation was run five times on Sepolia, comparing the hash-only design (v1) with the full encrypted record (v2) (Table 7.1, Fig. 7.1).")
 table(["Metric (Sepolia, 5 runs)", "v1: hash only", "v2: full encrypted record"], SEPOLIA, [2.75, 1.3, 1.7], "Measured performance: v1 vs v2", size=10)
-figure("chart-gas.png", "issue() gas: hash-only design vs full encrypted record", width=5.3)
-figure("chart-time.png", "Median time per operation on Sepolia (log scale)", width=5.3)
-h2("7.2 Detection Accuracy and Discussion")
-para("Every genuine (3/3), tampered (20/20), forged-issuer (5/5) and revoked (2/2) test credential was classified correctly. Storing the whole record "
-     "costs about 20 times the gas of a hash because about 1.5 KB is written to storage; that is the price of removing the database. Issuing happens once "
-     "per credential, while verification, the frequent operation, stays free at 424 ms. Writes are bounded by Sepolia's 12-second blocks. The record is "
-     "unreadable on Etherscan, yet the student decrypts it in 283 ms and proves one field in 138 ms. Among the surveyed systems, ours is the only one that "
-     "keeps the complete record on a public chain without a database and still private, and the only one with on-chain selective disclosure.")
+figure("chart-gas.png", "issue() gas: hash-only design vs full encrypted record", width=4.6)
+h2("7.2 Accuracy and Discussion")
+para("All genuine (3/3), tampered (20/20), forged-issuer (5/5) and revoked (2/2) credentials were classified correctly. The full record costs about 20× "
+     "the gas of a hash, the price of removing the database, but it is paid once; verification stays free at 424 ms.")
 end_section("chapter", "CHAPTER 7 – RESULTS AND ANALYSIS")
 
 # ---- Chapter 8
@@ -401,10 +384,10 @@ for ref in final_sect.findall(qn("w:headerReference")) + final_sect.findall(qn("
 def list_line(anchor, label, caption, key):
     p = OxmlElement("w:p"); anchor.addnext(p)
     from docx.text.paragraph import Paragraph
-    P = Paragraph(p, doc._body); fmt(P, align="left", after=2, line=1.15, indent=0, first=0)
+    P = Paragraph(p, doc._body); fmt(P, align="left", after=0, line=1.0, indent=0, first=0)
     P._p.get_or_add_pPr().append(parse_xml('<w:tabs xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:tab w:val="left" w:pos="1000"/><w:tab w:val="right" w:leader="dot" w:pos="8200"/></w:tabs>'))
-    runs(P, f"{label}\t{caption}", 11)
-    r = P.add_run("\t" + str(PAGES.get(key, "…"))); r.font.size = Pt(11); r.font.name = FONT
+    runs(P, f"{label}\t{caption}", 10)
+    r = P.add_run("\t" + str(PAGES.get(key, "…"))); r.font.size = Pt(10); r.font.name = FONT
     return p
 a = LOF_ANCHOR
 for n, c in FIGS: a = list_line(a, f"Fig. {n}", c, f"Fig. {n}")
