@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { config, txUrl, addressUrl } from "@/lib/config";
 import { verifyCredentialJwt, tamperJwt, readRawStorage, fmtTime, STATUS, decodeDisclosure, verifyDisclosure } from "@/lib/verify";
 import Scanner from "@/components/Scanner";
+import QrCard from "@/components/QrCard";
+import { verifyLink } from "@/lib/wallet";
 
 const TITLE = { VALID: "Valid credential", REVOKED: "Credential revoked", TAMPERED: "Tampered credential", UNKNOWN_ISSUER: "Unknown issuer" };
 const JWT_RE = /^[\w-]+\.[\w-]+\.[\w-]+$/;
@@ -215,7 +217,13 @@ export default function VerifyPage() {
                 : <button className="btn btn-ghost btn-sm" onClick={undoTamper}>Restore the original credential</button>}
               <button className="btn btn-ghost btn-sm" onClick={() => { setDisc(null); setResult(null); setError(""); setOriginal(""); setEdited(false); history.replaceState(null, "", "/verify"); }}>Verify another</button>
             </div>
-            {edited && <p className="note">You are now checking an edited copy. The signature no longer matches, so it is flagged as tampered.</p>}
+            {edited && (
+              <>
+                <p className="note">You are now checking an edited copy (CGPA changed to 9.99, the university&apos;s signature kept). The signature no longer matches, so it is flagged as tampered.</p>
+                <p className="small muted">Forged QR for the demo: download it, then use <b>Verify another</b> and upload or scan it. It will show <b>Tampered</b>.</p>
+                <QrCard value={verifyLink(current)} size={240} filename="tampered-credential-qr.png" />
+              </>
+            )}
           </div>
         </>
       )}
