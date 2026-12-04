@@ -12,15 +12,17 @@ contract IssuerRegistry {
         uint40 addedAt;   // block timestamp when the issuer was added
     }
 
-    address public immutable admin;                 // set once in the constructor
+    address public admin;                           // the deployer; can hand over to a new key
     mapping(address => Issuer) private issuers;     // issuer wallet address => details
 
     event IssuerAdded(address indexed issuer, string name, string did);
     event IssuerRemoved(address indexed issuer);
+    event AdminTransferred(address indexed previousAdmin, address indexed newAdmin);
 
     error NotAdmin();
     error AlreadyActive();
     error NotActive();
+    error ZeroAddress();
 
     modifier onlyAdmin() {
         if (msg.sender != admin) revert NotAdmin();
@@ -44,6 +46,13 @@ contract IssuerRegistry {
         if (!issuers[issuer].active) revert NotActive();
         issuers[issuer].active = false;
         emit IssuerRemoved(issuer);
+    }
+
+    /// @notice Hand the admin role to a new wallet (e.g. if the old key is exposed, or to a multisig).
+    function transferAdmin(address newAdmin) external onlyAdmin {
+        if (newAdmin == address(0)) revert ZeroAddress();
+        emit AdminTransferred(admin, newAdmin);
+        admin = newAdmin;
     }
 
     function isActiveIssuer(address issuer) external view returns (bool) {

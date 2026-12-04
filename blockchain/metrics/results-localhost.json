@@ -1,0 +1,228 @@
+{
+  "network": "localhost",
+  "chainId": 31337,
+  "date": "2026-12-04T08:00:27.373Z",
+  "runs": 10,
+  "deployGas": {
+    "IssuerRegistry": 602647,
+    "CredentialRegistry": 859365,
+    "EthereumDIDRegistry": 1126562
+  },
+  "issue": {
+    "gas": {
+      "n": 10,
+      "mean": 1105064,
+      "min": 1105022,
+      "max": 1105094,
+      "median": 1105070
+    },
+    "confirmMs": {
+      "n": 10,
+      "mean": 26.69,
+      "min": 21.93,
+      "max": 36.29,
+      "median": 25.17
+    },
+    "feeEth": {
+      "n": 10,
+      "mean": 0.00113813268627651,
+      "min": 0.001122457620395618,
+      "max": 0.001160131173948006,
+      "median": 0.00113804567888971
+    },
+    "gasPriceGwei": {
+      "n": 10,
+      "mean": 1.0299247799,
+      "min": 1.015712347,
+      "max": 1.049848761,
+      "median": 1.029840353
+    }
+  },
+  "revoke": {
+    "gas": {
+      "n": 5,
+      "mean": 34019,
+      "min": 34019,
+      "max": 34019,
+      "median": 34019
+    },
+    "confirmMs": {
+      "n": 5,
+      "mean": 16.62,
+      "min": 13.47,
+      "max": 19.48,
+      "median": 16.65
+    },
+    "feeEth": {
+      "n": 5,
+      "mean": 0.000034385523937805,
+      "min": 0.000034294780636635,
+      "max": 0.000034489164794407,
+      "median": 0.000034379086590473
+    }
+  },
+  "verify": {
+    "validMs": {
+      "n": 10,
+      "mean": 14.16,
+      "min": 8.9,
+      "max": 37.9,
+      "median": 11.7
+    },
+    "revokedMs": {
+      "n": 5,
+      "mean": 8.74,
+      "min": 6.3,
+      "max": 11.3,
+      "median": 8.9
+    },
+    "costEth": 0
+  },
+  "signMs": {
+    "n": 10,
+    "mean": 12.96,
+    "min": 6.68,
+    "max": 39.85,
+    "median": 10.51
+  },
+  "readDecryptMs": {
+    "n": 10,
+    "mean": 7.57,
+    "min": 6.68,
+    "max": 8.61,
+    "median": 7.64
+  },
+  "fieldProofMs": {
+    "n": 10,
+    "mean": 2.77,
+    "min": 2.31,
+    "max": 3.15,
+    "median": 2.79
+  },
+  "payload": {
+    "jwtChars": {
+      "n": 10,
+      "mean": 958,
+      "min": 958,
+      "max": 958,
+      "median": 958
+    },
+    "qrChars": {
+      "n": 10,
+      "mean": 987,
+      "min": 987,
+      "max": 987,
+      "median": 987
+    },
+    "recordBytes": {
+      "n": 10,
+      "mean": 1274,
+      "min": 1274,
+      "max": 1274,
+      "median": 1274
+    }
+  },
+  "onChainBytesPerCredential": 1472,
+  "baselineV1": {
+    "issueGas": 81250,
+    "revokeGas": 37394,
+    "issueConfirmMedianMs": 10.03,
+    "verifyMedianMs": 7.7,
+    "bytes": 64
+  },
+  "detection": {
+    "tampered": {
+      "total": 20,
+      "detected": 20
+    },
+    "forgedIssuer": {
+      "total": 5,
+      "detected": 5
+    },
+    "revoked": {
+      "total": 5,
+      "detected": 5
+    },
+    "genuine": {
+      "total": 5,
+      "accepted": 5
+    }
+  },
+  "transactions": [
+    {
+      "action": "issue",
+      "hash": "0xd8cf21d780938e77ccb132e17e1e73c81ab6e2a940814f8d7692c46c816fe617",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x9e492dfcb99d2c6d4634466a073749b7991491fedf45e919ef23cc4934111279",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xcf3e1b2ab3350ceaa3c9a5c9be1279e6e8df2fe4cbf809fddbd5c70d220fcca8",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x25251d793308120f4d1924d243fa9ccb11534fbc4d0e868c94eeaa038c615c03",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xb23f61480870dfbdf358152695d3012d540bad9f5ab7923fd2f33a7943ce7d48",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xe9370d728ecb39cf061238bcf058dd6a587c8139337d2650037f2ec7c2ad78f6",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x51a9c3844ee2678b6318fba4ac3f5e58a85fab2112e889d240761aa28a712a1e",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x65bb8f9b610793f7bdd29145e89b22f5eaadaa8cee59215ab55f969a048ae8ae",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xef5a7d71be04346d0d8444e6407dfd4d93263d05943e262f79040ea6dfff1af9",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xca3ebab79497f25278c27e3db81d35eb303a64c49cadefc370acd18bdadb7a61",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0xf468e00338bd56e408be7150acf216eceb081c7809a01faed044d484431f411b",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x7a64489a604a8d916088be5792a3df32bbfb261446da9296d9a8a809fb267c21",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x84a460a750559bbb7f9964d43816ee3523d305a7314bf16847a7010a2e1f1899",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x8458ca272a54f29e53d657c747b30a43007046746c706c998ff0672a9ee255e5",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x477289ab9ed17b16cedbe6b8670b2de66f4aae0bf0cd5e59d831d116e1f2431c",
+      "link": null
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "network": "hardhat",
+  "chainId": 31337,
+  "date": "2026-12-04T08:00:11.355Z",
+  "runs": 10,
+  "deployGas": {
+    "IssuerRegistry": 553761,
+    "CredentialRegistry": 375299,
+    "EthereumDIDRegistry": 1126562
+  },
+  "issue": {
+    "gas": {
+      "n": 10,
+      "mean": 81250,
+      "min": 79540,
+      "max": 96640,
+      "median": 79540
+    },
+    "confirmMs": {
+      "n": 10,
+      "mean": 10.38,
+      "min": 7.66,
+      "max": 16.49,
+      "median": 10.03
+    },
+    "feeEth": {
+      "n": 10,
+      "mean": 0.000106478524715752,
+      "min": 0.00009198052417244,
+      "max": 0.00014673818750016,
+      "median": 0.0001037489578547
+    },
+    "gasPriceGwei": {
+      "n": 10,
+      "mean": 1.3060354603,
+      "min": 1.156405886,
+      "max": 1.518400119,
+      "median": 1.304362055
+    }
+  },
+  "revoke": {
+    "gas": {
+      "n": 5,
+      "mean": 37394,
+      "min": 33974,
+      "max": 51074,
+      "median": 33974
+    },
+    "confirmMs": {
+      "n": 5,
+      "mean": 8.42,
+      "min": 8.13,
+      "max": 8.71,
+      "median": 8.39
+    },
+    "feeEth": {
+      "n": 5,
+      "mean": 0.000041488412497505,
+      "min": 0.000036702480715978,
+      "max": 0.000058066387402964,
+      "median": 0.000037536577069458
+    }
+  },
+  "verify": {
+    "validMs": {
+      "n": 10,
+      "mean": 7.95,
+      "min": 5.4,
+      "max": 16.6,
+      "median": 7.7
+    },
+    "revokedMs": {
+      "n": 5,
+      "mean": 6.38,
+      "min": 5.3,
+      "max": 8,
+      "median": 5.6
+    },
+    "costEth": 0
+  },
+  "signMs": {
+    "n": 10,
+    "mean": 5.05,
+    "min": 1.06,
+    "max": 36.9,
+    "median": 1.54
+  },
+  "payload": {
+    "jwtChars": {
+      "n": 10,
+      "mean": 849,
+      "min": 849,
+      "max": 849,
+      "median": 849
+    },
+    "qrChars": {
+      "n": 10,
+      "mean": 878,
+      "min": 878,
+      "max": 878,
+      "median": 878
+    }
+  },
+  "onChainBytesPerCredential": 64,
+  "detection": {
+    "tampered": {
+      "total": 20,
+      "detected": 20
+    },
+    "forgedIssuer": {
+      "total": 5,
+      "detected": 5
+    },
+    "revoked": {
+      "total": 5,
+      "detected": 5
+    },
+    "genuine": {
+      "total": 5,
+      "accepted": 5
+    }
+  },
+  "transactions": [
+    {
+      "action": "issue",
+      "hash": "0x2b09c6f1c90d9f4e5d6edfafd08faee179fce82441ef3da56cafdd1abcd79481",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xa4befec1abc375c6675f67befb0158d9b45f65d253cc8f0cd689813f6b0cef8b",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x9a9a48665777e06ed22f89e9fb77a865c8e8a7f3047b10be8218bbf12b6efcf2",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x51b0ac2ac27fe9055eefb5dd3de68c55dcfd2907ae3b6deb06f1867a7efbfe40",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xfb235f1614302236919641a5823fcda9ea0d5fe38795a5abae25ece7069ed4b4",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x20d0d8cb003dff871ae89cc3da6f35645a23f2402efb5666c33f4e75bae42097",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xdfc3d1e397315610ac8c6f1e7f1bba73116c86b6303ee29a0c57fce007b92a04",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x6c323c937625c643d8cbd408a1015db19d8cfe06e1af8ba33e9d2472194b4143",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0x68d6c4be7ea5fc2ea5e36e1a67993b00430770331816a7d16fbc7dd8206fd5a7",
+      "link": null
+    },
+    {
+      "action": "issue",
+      "hash": "0xbb82a8e0e1e746a088538744111df34d9ea415e1074d423149706c302305d471",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x222b45f537aaaea5292cb2f2bd7e50bf8fe3ee00f5484208b9747d0b4aefe19c",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x0f2e492d92fcdd85adf609a232c031054e314d8f90876ab74f3502935d9f0d77",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0xa9fd671eb8fc8c7959e8dc8ff8bcdb6b0893e53351e48044854c895a242a3923",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0xd774bbfea4c010a5af50c23962f5195f23b14f1ac1fda58456f6a6cc88f060ac",
+      "link": null
+    },
+    {
+      "action": "revoke",
+      "hash": "0x968d5a6a72afa9a69813dc12722231660381f891a07f4aed7d4c83d3520695a5",
+      "link": null
+    }
+  ]
+}
