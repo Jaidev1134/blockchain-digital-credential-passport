@@ -1,6 +1,6 @@
 # Next Phase Plan: Student Data on the Blockchain
 
-Status as of 4 Dec 2026, after Review 2.
+Status as of 4 Dec 2026, after Review 2. **Update (same day): steps 1–4 are built and tested locally; step 0 and step 5 need the team's machine (new keys, Sepolia).**
 
 ## 1. Where the project stands
 
@@ -103,11 +103,11 @@ Deadline unknown here: adjust the days once you confirm the final review date.
 
 | Step | Work | Owner (suggested) | Effort |
 |---|---|---|---|
-| 0 | **Security clean-up** (section 5): new keys, remove committed secrets and build files | Ram | 0.5 day |
-| 1 | Contracts v2 + tests + local deploy | Contracts lead | 1 day |
-| 2 | `crypto.js`: key derivation, encrypt/decrypt, Merkle proofs, unit tests | Jaidev | 1 day |
-| 3 | Issuer + passport pages on the chain; delete the JSON store | Manogna | 1.5 days |
-| 4 | Selective-disclosure QR + verify mode; `/chain` demo page | Jaidev | 1 day |
+| 0 | **Security clean-up** (section 5): new keys, remove committed secrets and build files | Ram | 0.5 day. Files removed from the repo; **new keys still to do** |
+| 1 | Contracts v2 + tests + local deploy | Contracts lead | **Done**: 23 tests, 100% lines |
+| 2 | `record.js`: key derivation, encrypt/decrypt, Merkle proofs, tests | Jaidev | **Done** |
+| 3 | Issuer + passport pages on the chain; delete the JSON store | Manogna | **Done**: 12/12 browser checks |
+| 4 | Selective-disclosure QR + verify mode (raw storage panel instead of a separate `/chain` page) | Jaidev | **Done** |
 | 5 | Sepolia redeploy, Etherscan verify, demo + storage + metrics runs | Ram | 0.5 day |
 | 6 | Slides: "Option A/B/C" comparison, new architecture, new metrics; report; demo video | All | 1 day |
 

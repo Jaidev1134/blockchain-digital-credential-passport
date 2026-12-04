@@ -3,15 +3,17 @@ import { useCallback, useState } from "react";
 import { ethers } from "ethers";
 import Link from "next/link";
 import { config, txUrl } from "@/lib/config";
-import { connectWallet, getAuthHeader, writeCredentialRegistry, verifyLink } from "@/lib/wallet";
-import { getIssuerInfo, readCredentialRegistry, STATUS } from "@/lib/verify";
+import { connectWallet, getAuthHeader, getEncryptionKeys, writeCredentialRegistry, verifyLink } from "@/lib/wallet";
+import { getIssuerInfo, readCredentialRegistry, loadCredentials, listForIssuer, STATUS } from "@/lib/verify";
+import { encryptRecord } from "@/lib/record";
 import QrCard from "@/components/QrCard";
 import StatusBadge from "@/components/StatusBadge";
 
-const STEPS = ["Sign in with your wallet", "University signs the credential", "Confirm the transaction in MetaMask", "Waiting for the blockchain to confirm", "Saving to the student's passport"];
+const STEPS = ["Sign in with your wallet", "University signs the credential", "Encrypt the full record for the student and the university", "Confirm the transaction in MetaMask", "Waiting for the blockchain to confirm"];
+const isKey = (k) => /^0x[0-9a-fA-F]{64}$/.test(k || "") && !/^0x0{64}$/.test(k);
 const prettyError = (e) => (e?.code === "ACTION_REJECTED" ? "You rejected the request in your wallet." : e?.shortMessage || e?.reason || e?.message || String(e));
 
-const emptyForm = { studentAddress: "", studentName: "", rollNo: "", degree: "B.Tech", program: "Computer Science and Engineering", institution: "", cgpa: "", graduationYear: "2027" };
+const emptyForm = { studentAddress: "", studentKey: "", studentName: "", rollNo: "", degree: "B.Tech", program: "Computer Science and Engineering", institution: "", cgpa: "", graduationYear: "2027" };
 
 export default function IssuerPage() {
   const [wallet, setWallet] = useState(null);
@@ -22,24 +24,36 @@ export default function IssuerPage() {
   const [list, setList] = useState([]);
   const [error, setError] = useState("");
   const [busyHash, setBusyHash] = useState("");
+  const [keyState, setKeyState] = useState({ registered: null, busy: false });
+  const [studentKeyFound, setStudentKeyFound] = useState(null);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  // The list comes from the blockchain (credentialsIssuedBy) and is decrypted with the university's key.
   const refresh = useCallback(async (w) => {
     try {
-      const auth = await getAuthHeader(w.signer);
-      const res = await fetch("/api/credentials?scope=issuer", { headers: { "x-wallet-auth": auth } });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      const reg = readCredentialRegistry();
-      const rows = await Promise.all(data.credentials.map(async (c) => {
-        const r = await reg.verify(c.credentialHash);
-        return { ...c, status: !r.exists ? "NOT_FOUND" : r.revoked ? STATUS.REVOKED : STATUS.VALID };
-      }));
-      setList(rows);
+      const keys = await getEncryptionKeys(w.signer);
+      setList(await loadCredentials(await listForIssuer(w.address), keys.secretKey));
     } catch (e) {
       setError(prettyError(e));
     }
   }, []);
+
+  async function checkKey(w) {
+    const keys = await getEncryptionKeys(w.signer);
+    const onChain = await readCredentialRegistry().encryptionKeys(w.address);
+    setKeyState({ registered: onChain === keys.publicKeyHex, busy: false });
+  }
+
+  async function registerKey() {
+    setError(""); setKeyState((k) => ({ ...k, busy: true }));
+    try {
+      const keys = await getEncryptionKeys(wallet.signer);
+      await (await writeCredentialRegistry(wallet.signer).registerEncryptionKey(keys.publicKeyHex)).wait();
+      await checkKey(wallet);
+    } catch (e) {
+      setError(prettyError(e)); setKeyState((k) => ({ ...k, busy: false }));
+    }
+  }
 
   async function connect() {
     setError("");
@@ -48,11 +62,24 @@ export default function IssuerPage() {
       setWallet(w);
       const i = await getIssuerInfo(w.address);
       setInfo(i);
-      if (i?.active) setForm((f) => ({ ...f, institution: f.institution || i.name }));
-      if (i?.active) refresh(w);
+      if (i?.active) {
+        setForm((f) => ({ ...f, institution: f.institution || i.name }));
+        await checkKey(w);
+        refresh(w);
+      }
     } catch (e) {
       setError(prettyError(e));
     }
+  }
+
+  // When a student address is entered, look up the encryption key they published on-chain.
+  async function lookupStudentKey(address) {
+    setStudentKeyFound(null);
+    if (!ethers.isAddress(address)) return;
+    try {
+      const k = await readCredentialRegistry().encryptionKeys(address);
+      if (isKey(k)) { setForm((f) => ({ ...f, studentKey: k })); setStudentKeyFound(true); } else setStudentKeyFound(false);
+    } catch {}
   }
 
   async function issue(e) {
@@ -60,6 +87,7 @@ export default function IssuerPage() {
     setError(""); setResult(null);
     const started = performance.now();
     try {
+      if (!isKey(form.studentKey)) throw new Error("The student's encryption key is missing. Ask the student to open their passport and publish or copy their key.");
       setStep(1);
       const auth = await getAuthHeader(wallet.signer);
       setStep(2);
@@ -67,14 +95,15 @@ export default function IssuerPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setStep(3);
-      const tx = await writeCredentialRegistry(wallet.signer).issue(data.credentialHash, data.subjectHash);
+      const myKeys = await getEncryptionKeys(wallet.signer);
+      const encrypted = encryptRecord({ v: 1, jwt: data.jwt, masterSalt: data.masterSalt }, [form.studentKey, myKeys.publicKeyHex]);
       setStep(4);
+      const tx = await writeCredentialRegistry(wallet.signer).issue(data.credentialHash, data.subjectHash, data.fieldsRoot, encrypted);
+      setStep(5);
       const t0 = performance.now();
       const rc = await tx.wait();
       const confirmMs = Math.round(performance.now() - t0);
-      setStep(5);
-      await fetch("/api/credentials", { method: "POST", headers: { "content-type": "application/json", "x-wallet-auth": auth }, body: JSON.stringify({ jwt: data.jwt, txHash: rc.hash }) });
-      setResult({ ...data, txHash: rc.hash, block: rc.blockNumber, gasUsed: rc.gasUsed.toString(), fee: ethers.formatEther(rc.gasUsed * rc.gasPrice), confirmMs, totalMs: Math.round(performance.now() - started) });
+      setResult({ ...data, recordBytes: ethers.dataLength(encrypted), txHash: rc.hash, block: rc.blockNumber, gasUsed: rc.gasUsed.toString(), fee: ethers.formatEther(rc.gasUsed * rc.gasPrice), confirmMs, totalMs: Math.round(performance.now() - started) });
       setStep(0);
       refresh(wallet);
     } catch (err) {
@@ -100,7 +129,7 @@ export default function IssuerPage() {
   return (
     <>
       <h1>University portal</h1>
-      <p className="muted">Issue a signed credential and record its hash on the blockchain. Only wallets approved in the IssuerRegistry can do this.</p>
+      <p className="muted">Issue a signed credential and store the full record on the blockchain, encrypted so only the student and the university can read it. Only wallets approved in the IssuerRegistry can do this.</p>
 
       <div className="card">
         {!wallet ? (
@@ -114,6 +143,12 @@ export default function IssuerPage() {
             {approved
               ? <><StatusBadge status="VALID" /> <span>Approved issuer: <b>{info.name}</b></span></>
               : <><StatusBadge status="UNKNOWN_ISSUER" /> <span className="muted small">This wallet is not approved yet. The admin must run <code>add-issuer</code>.</span></>}
+          </div>
+        )}
+        {wallet && approved && keyState.registered === false && (
+          <div className="note">
+            The university has not published its encryption key on-chain yet. It is needed so the university can always open the records it stores.
+            <div style={{ marginTop: 8 }}><button className="btn btn-sm" onClick={registerKey} disabled={keyState.busy}>{keyState.busy ? "Publishing…" : "Publish encryption key (one transaction)"}</button></div>
           </div>
         )}
         {error && <p className="error">{error}</p>}
@@ -131,14 +166,16 @@ export default function IssuerPage() {
             <label className="field"><span>CGPA</span><input type="text" value={form.cgpa} onChange={set("cgpa")} placeholder="8.11" /></label>
             <label className="field"><span>Graduation year</span><input type="number" value={form.graduationYear} onChange={set("graduationYear")} /></label>
             <label className="field"><span>Student wallet address (becomes their DID)</span>
-              <input type="text" required value={form.studentAddress} onChange={set("studentAddress")} placeholder="0x…" />
+              <input type="text" required value={form.studentAddress} onChange={(e) => { set("studentAddress")(e); lookupStudentKey(e.target.value.trim()); }} placeholder="0x…" />
+            </label>
+            <label className="field"><span>Student encryption key {studentKeyFound === true ? "(found on-chain ✓)" : studentKeyFound === false ? "(not on-chain: paste it from the student's passport)" : ""}</span>
+              <input type="text" required value={form.studentKey} onChange={set("studentKey")} placeholder="0x… (64 hex characters)" />
             </label>
           </div>
           <div className="row" style={{ marginBottom: 14 }}>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm((f) => ({ ...f, studentAddress: wallet.address }))}>Use my connected address</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm((f) => ({ ...f, studentAddress: ethers.Wallet.createRandom().address }))}>Random demo student</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setForm((f) => ({ ...f, studentAddress: wallet.address })); lookupStudentKey(wallet.address); }}>Use my connected address</button>
           </div>
-          <button className="btn" disabled={step > 0}>{step > 0 ? "Working…" : "Sign & record on blockchain"}</button>
+          <button className="btn" disabled={step > 0}>{step > 0 ? "Working…" : "Sign, encrypt & store on blockchain"}</button>
           {step > 0 && (
             <ol className="progress">
               {STEPS.map((s, i) => <li key={s} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{i + 1 < step ? "✓ " : i + 1 === step ? "→ " : "· "}{s}</li>)}
@@ -158,6 +195,8 @@ export default function IssuerPage() {
               <tr><th>Fee</th><td>{result.fee} ETH</td></tr>
               <tr><th>Confirmation time</th><td>{result.confirmMs} ms</td></tr>
               <tr><th>Credential hash (on-chain)</th><td className="mono">{result.credentialHash}</td></tr>
+              <tr><th>Encrypted record (on-chain)</th><td>{result.recordBytes.toLocaleString()} bytes, readable only by the student and the university</td></tr>
+              <tr><th>Fields Merkle root (on-chain)</th><td className="mono">{result.fieldsRoot}</td></tr>
               <tr><th>Student DID</th><td className="mono">{result.studentDid}</td></tr>
               <tr><th>Verify link</th><td><Link className="link" href={`/verify#${result.jwt}`}>Open in verifier</Link></td></tr>
             </tbody></table>
@@ -168,18 +207,18 @@ export default function IssuerPage() {
 
       {wallet && approved && (
         <div className="card">
-          <div className="row spread"><h3>Issued credentials</h3><button className="btn btn-ghost btn-sm" onClick={() => refresh(wallet)}>Refresh</button></div>
+          <div className="row spread"><h3>Issued credentials (read from the blockchain)</h3><button className="btn btn-ghost btn-sm" onClick={() => refresh(wallet)}>Refresh</button></div>
           {list.length === 0 ? <p className="muted">Nothing issued yet.</p> : (
             <div className="table-wrap"><table className="list">
               <thead><tr><th>Student</th><th>Degree</th><th>Issued</th><th>Status</th><th></th></tr></thead>
               <tbody>{list.map((c) => (
                 <tr key={c.credentialHash}>
-                  <td><b>{c.studentName}</b><br /><span className="mono muted">{c.credentialHash.slice(0, 14)}…</span></td>
-                  <td>{c.degree}<br /><span className="muted small">CGPA {c.cgpa}</span></td>
-                  <td className="small">{new Date(c.issuedAt).toLocaleString()}</td>
+                  <td><b>{c.locked ? "🔒 Encrypted" : c.fields.name}</b><br /><span className="mono muted">{c.credentialHash.slice(0, 14)}…</span></td>
+                  <td>{c.locked ? "-" : c.fields.degree}<br /><span className="muted small">{c.locked ? `${c.recordBytes} bytes` : `CGPA ${c.fields.cgpa ?? "-"}`}</span></td>
+                  <td className="small">{new Date(c.issuedAt * 1000).toLocaleString()}</td>
                   <td><StatusBadge status={c.status} /></td>
                   <td><div className="row">
-                    <Link className="btn btn-ghost btn-sm" href={`/verify#${c.jwt}`}>Verify</Link>
+                    {!c.locked && <Link className="btn btn-ghost btn-sm" href={`/verify#${c.jwt}`}>Verify</Link>}
                     {c.status === STATUS.VALID && <button className="btn btn-danger btn-sm" disabled={busyHash === c.credentialHash} onClick={() => revoke(c.credentialHash)}>{busyHash === c.credentialHash ? "Revoking…" : "Revoke"}</button>}
                   </div></td>
                 </tr>

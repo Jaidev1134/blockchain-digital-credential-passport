@@ -4,7 +4,7 @@ A blockchain-based academic credential verification system using **Decentralized
 
 A university signs a digital credential and records its cryptographic fingerprint (hash) on the Ethereum blockchain. Students hold their signed credentials, accessible through a QR code. Employers can scan the QR code and verify whether a credential is **VALID**, **REVOKED**, **TAMPERED**, or issued by an **UNKNOWN ISSUER**.
 
-No personal information is stored on-chain.
+**Version 2:** the full student record is stored on the blockchain, encrypted so that only the student and the university can read it. There is no database. Each field also has a salted hash, so a student can prove a single field (for example only the CGPA) without revealing the rest. No readable personal information is on-chain.
 
 ## How It Works
 
@@ -32,9 +32,10 @@ University (Issuer)             Ethereum (Sepolia)             Employer (Verifie
 | Component | Purpose |
 |---|---|
 | `IssuerRegistry.sol` | Maintains the list of approved university issuers |
-| `CredentialRegistry.sol` | Stores credential hashes, issuer details, issue time, revocation time, and student DID hash |
+| `CredentialRegistry.sol` | Stores credential hashes, issuer, issue and revocation time, student DID hash, the **encrypted full record**, a **Merkle root of the fields**, and per-student / per-issuer indexes. `verifyField()` checks a single disclosed field |
 | `EthereumDIDRegistry` (ERC-1056) | Standard registry supporting `did:ethr` identifiers |
 | `lib/credential.js` | Creates DIDs, signs credentials (JWT), generates hashes, and handles verification |
+| `lib/record.js` | Wallet-derived encryption keys, encrypt/decrypt of the on-chain record, field Merkle tree and proofs (copy in `web/lib/record.js`) |
 
 ## Technology Stack
 
@@ -48,6 +49,7 @@ University (Issuer)             Ethereum (Sepolia)             Employer (Verifie
 | ethr-did-resolver | Resolves `did:ethr` identities |
 | ethers.js v6 | Blockchain interaction |
 | qrcode | QR code generation |
+| tweetnacl | Encryption of the on-chain record (X25519 + XSalsa20-Poly1305) |
 | hardhat-gas-reporter | Gas usage analysis |
 | solidity-coverage | Smart contract test coverage |
 
@@ -134,7 +136,9 @@ npm run metrics:local
 
 The demonstration covers the credential lifecycle:
 
-- Issue a credential
+- Issue a credential (signed, encrypted, stored on-chain)
+- Student opens the record from the chain and decrypts it
+- Prove a single field (CGPA) with `verifyField()`
 - Verify a genuine credential
 - Detect tampered credentials
 - Detect forged issuers
@@ -144,7 +148,7 @@ The demonstration covers the credential lifecycle:
 
 For deployment to Sepolia:
 
-1. Create a test-only MetaMask account.
+1. Create a **new** test-only MetaMask account (the v1 key was published in this repo and must not be reused).
 2. Obtain Sepolia test ETH from a faucet.
 3. Get an RPC URL from Alchemy or Infura.
 4. Obtain an Etherscan API key.
@@ -186,9 +190,11 @@ The project includes three main interfaces:
 
 | Page | Functionality |
 |---|---|
-| `/issuer` | University portal to issue and revoke credentials |
-| `/passport` | Student portal to access credentials and generate QR codes |
-| `/verify` | Employer portal to scan, upload, or paste credentials for verification |
+| `/issuer` | University portal: signs, encrypts and stores credentials on-chain; lists and revokes them (read from the chain) |
+| `/passport` | Student portal: reads and decrypts credentials from the chain, QR codes, and "share only one field" proofs |
+| `/verify` | Employer portal: scan, upload, or paste a credential or a single-field proof |
+
+How keys work: each wallet signs one fixed message (free); a hash of that signature is its X25519 encryption key. The student publishes the public half on-chain (or copies it to the university), and the university encrypts every record for the student and for itself.
 
 ### Run the Web Application Locally
 
@@ -238,14 +244,17 @@ The project evaluates the following parameters:
 - Transaction confirmation time
 - Credential verification time
 - QR payload size
-- On-chain storage per credential
+- On-chain storage per credential (v1 hash-only vs v2 full encrypted record)
+- Time to read and decrypt a record from the chain, and to check a single-field proof
 - Detection accuracy for genuine, tampered, forged-issuer, and revoked credentials
 
 Detailed results are maintained in the `blockchain/metrics/` directory.
 
 ## Security and Privacy
 
-- **Privacy:** Only cryptographic hashes are stored on-chain. Student names, academic marks, and DID-related credential information remain off-chain.
+- **Privacy:** The full record is on-chain but encrypted; only hashes, timestamps, the issuer address and ciphertext are public. Field hashes are salted, so a CGPA cannot be guessed from its hash.
+- **Right to erasure:** data on a chain cannot be deleted, so the design relies on encryption: if the keys are discarded, the record becomes permanently unreadable ("crypto-shredding").
+- **Selective disclosure:** a student can prove one field against the on-chain Merkle root without revealing the others.
 - **Tamper Detection:** Modifying credential data invalidates the issuer's signature and credential hash.
 - **Issuer Authentication:** Only wallets approved through the `IssuerRegistry` can anchor credentials on-chain.
 - **Revocation:** Credentials can be revoked by their original issuer, with revocation time recorded on-chain.
@@ -255,7 +264,7 @@ Detailed results are maintained in the `blockchain/metrics/` directory.
 
 - Production-grade key management and recovery
 - Integration with university information systems
-- Scalable off-chain credential storage
+- Cheaper storage of the encrypted record (event logs or a layer-2 network) for large-scale use
 - Deployment to a production blockchain network
 - Enhanced authentication and access control
 

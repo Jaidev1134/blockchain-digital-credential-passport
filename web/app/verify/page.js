@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { config, txUrl, addressUrl } from "@/lib/config";
-import { verifyCredentialJwt, tamperJwt, readRawStorage, fmtTime, STATUS } from "@/lib/verify";
+import { verifyCredentialJwt, tamperJwt, readRawStorage, fmtTime, STATUS, decodeDisclosure, verifyDisclosure } from "@/lib/verify";
 import Scanner from "@/components/Scanner";
 
 const TITLE = { VALID: "Valid credential", REVOKED: "Credential revoked", TAMPERED: "Tampered credential", UNKNOWN_ISSUER: "Unknown issuer" };
@@ -11,6 +11,7 @@ const extractJwt = (text) => {
   const token = t.includes("#") ? t.slice(t.lastIndexOf("#") + 1) : t;
   return JWT_RE.test(token) ? token : null;
 };
+const LABEL = { name: "Name", rollNo: "Roll number", degree: "Degree", program: "Program", institution: "Institution", cgpa: "CGPA", graduationYear: "Graduation year" };
 const Tick = ({ ok }) => (ok === undefined ? <span className="tick na">–</span> : ok ? <span className="tick yes">✓</span> : <span className="tick no">✗</span>);
 
 export default function VerifyPage() {
@@ -22,6 +23,7 @@ export default function VerifyPage() {
   const [paste, setPaste] = useState("");
   const [raw, setRaw] = useState(null);
   const [edited, setEdited] = useState(false);
+  const [disc, setDisc] = useState(null); // { d, r } for a single-field proof
 
   const run = useCallback(async (token) => {
     setBusy(true); setError(""); setRaw(null);
@@ -35,14 +37,28 @@ export default function VerifyPage() {
     setBusy(false);
   }, []);
 
+  const runDisclosure = useCallback(async (d) => {
+    setBusy(true); setError(""); setResult(null);
+    try { setDisc({ d, r: await verifyDisclosure(d) }); } catch (e) { setError(`Could not complete the check: ${e?.shortMessage || e?.message || e}`); }
+    setBusy(false);
+  }, []);
+
   const load = useCallback((text) => {
+    const d = decodeDisclosure(text);
+    if (d) {
+      const h = String(text).slice(String(text).lastIndexOf("#") + 1);
+      history.replaceState(null, "", `#${h.startsWith("field:") ? h : String(text).trim()}`);
+      runDisclosure(d);
+      return;
+    }
+    setDisc(null);
     const token = extractJwt(text);
     if (!token) { setError("That does not look like a credential QR or link."); return; }
     setError(""); setEdited(false);
     setOriginal(token);
     history.replaceState(null, "", `#${token}`);
     run(token);
-  }, [run]);
+  }, [run, runDisclosure]);
 
   useEffect(() => {
     const read = () => { const h = window.location.hash.slice(1); if (h) load(h); };
@@ -67,9 +83,9 @@ export default function VerifyPage() {
   return (
     <>
       <h1>Verify a credential</h1>
-      <p className="muted">Scan the QR code from a student&apos;s passport. The check runs in your browser: signature first, then the blockchain.</p>
+      <p className="muted">Scan the QR code from a student&apos;s passport: a whole credential, or a proof of a single field. The check runs in your browser: signature first, then the blockchain.</p>
 
-      {!result && !busy && (
+      {!result && !disc && !busy && (
         <div className="grid grid-2">
           <div className="card"><h3>Scan</h3><Scanner onResult={load} /></div>
           <div className="card">
@@ -81,6 +97,47 @@ export default function VerifyPage() {
       )}
       {error && <p className="error">{error}</p>}
       {busy && <div className="card"><p style={{ margin: 0 }}>Checking the signature and the blockchain…</p></div>}
+
+      {disc && !busy && (
+        <>
+          <div className={`result result-${disc.r.status}`}>
+            <h2>{disc.r.status === "VALID" ? "✓ Field proven" : disc.r.status === "REVOKED" ? "⊘ Proven, but the credential is revoked" : disc.r.status === "TAMPERED" ? "✗ Proof does not match" : "✗ Unknown credential"}</h2>
+            <p>
+              {disc.r.proven
+                ? <>The blockchain confirms <b>{LABEL[disc.d.field] || disc.d.field} = {disc.d.value}</b> is part of a credential issued by <b>{disc.r.issuer?.name || disc.r.onChain.issuer}</b>. The other fields stay private.</>
+                : "This value, salt and proof do not match the field root stored on-chain for this credential."}
+            </p>
+          </div>
+          <div className="grid grid-2">
+            <div className="card">
+              <h3>What was shared</h3>
+              <table className="kv"><tbody>
+                <tr><th>Field</th><td>{LABEL[disc.d.field] || disc.d.field}</td></tr>
+                <tr><th>Value</th><td><b>{disc.d.value}</b></td></tr>
+                <tr><th>Salt</th><td className="mono">{disc.d.salt}</td></tr>
+                <tr><th>Proof</th><td className="mono">{disc.d.proof.length} hashes</td></tr>
+                <tr><th>Not shared</th><td className="muted">All other fields of the credential</td></tr>
+              </tbody></table>
+            </div>
+            <div className="card">
+              <h3>Checks</h3>
+              <ul className="checks">
+                <li><Tick ok={disc.r.onChain.exists} /> Credential exists on the blockchain</li>
+                <li><Tick ok={disc.r.proven} /> verifyField() on the contract: value matches the stored Merkle root</li>
+                <li><Tick ok={disc.r.onChain.exists ? disc.r.onChain.issuerActive : undefined} /> Issuer is approved in the registry</li>
+                <li><Tick ok={disc.r.onChain.exists ? !disc.r.onChain.revoked : undefined} /> Not revoked</li>
+              </ul>
+              <p className="muted small" style={{ margin: "12px 0 0" }}>{disc.r.ms} ms. Free read, no gas. Field root: <span className="mono">{disc.r.fieldsRoot}</span></p>
+            </div>
+          </div>
+          <div className="card">
+            <div className="row">
+              <button className="btn btn-ghost btn-sm" onClick={() => runDisclosure({ ...disc.d, value: disc.d.field === "cgpa" ? "9.99" : `${disc.d.value}X` })}>Simulate tampering: change the value</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setDisc(null); setError(""); history.replaceState(null, "", "/verify"); }}>Verify another</button>
+            </div>
+          </div>
+        </>
+      )}
 
       {result && !busy && (
         <>
@@ -126,7 +183,7 @@ export default function VerifyPage() {
                 <tr><th>Revoked at</th><td>{o.revoked ? fmtTime(o.revokedAt) : "Not revoked"}</td></tr>
                 <tr><th>Contract</th><td className="mono">{addressUrl(config.credentialRegistry) ? <a href={addressUrl(config.credentialRegistry)} target="_blank" rel="noreferrer">{config.credentialRegistry}</a> : config.credentialRegistry}</td></tr>
               </tbody></table>
-              <p className="muted small">The chain stores 64 bytes per credential. The name, marks and DID stay in the signed credential.</p>
+              <p className="muted small">The chain stores the full record for this credential, but encrypted: only the student and the university can read it. Anyone can see the hashes below.</p>
               <details onToggle={(e) => e.currentTarget.open && !raw && showStorage()}>
                 <summary>Show raw blockchain storage</summary>
                 {raw ? (
@@ -139,6 +196,11 @@ export default function VerifyPage() {
                     <tr><th>→ revokedAt (5 bytes)</th><td>{raw.revokedAt ? `${raw.revokedAt} (${fmtTime(raw.revokedAt)})` : "0 (not revoked)"}</td></tr>
                     <tr><th>Struct slot 1</th><td className="mono">{raw.slot1Index}</td></tr>
                     <tr><th>→ subjectHash (32 bytes)</th><td className="mono">{raw.slot1}</td></tr>
+                    <tr><th>Struct slot 2</th><td className="mono">{raw.slot2Index}</td></tr>
+                    <tr><th>→ fieldsRoot (32 bytes)</th><td className="mono">{raw.slot2}</td></tr>
+                    <tr><th>Encrypted record</th><td>{raw.recordBytes.toLocaleString()} bytes in {raw.recordSlots} slots, length at <span className="mono">{raw.recordSlotIndex}</span></td></tr>
+                    <tr><th>→ first data slot</th><td className="mono">{raw.recordFirstWords[0]}</td></tr>
+                    <tr><th>→ second data slot</th><td className="mono">{raw.recordFirstWords[1]} …</td></tr>
                   </tbody></table>
                 ) : <p className="muted small">Reading storage…</p>}
               </details>
@@ -151,7 +213,7 @@ export default function VerifyPage() {
               {!edited
                 ? <button className="btn btn-ghost btn-sm" onClick={simulateTamper}>Simulate tampering: change CGPA to 9.99</button>
                 : <button className="btn btn-ghost btn-sm" onClick={undoTamper}>Restore the original credential</button>}
-              <button className="btn btn-ghost btn-sm" onClick={() => { setResult(null); setError(""); setOriginal(""); setEdited(false); history.replaceState(null, "", "/verify"); }}>Verify another</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setDisc(null); setResult(null); setError(""); setOriginal(""); setEdited(false); history.replaceState(null, "", "/verify"); }}>Verify another</button>
             </div>
             {edited && <p className="note">You are now checking an edited copy. The signature no longer matches, so it is flagged as tampered.</p>}
           </div>
