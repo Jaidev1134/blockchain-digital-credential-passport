@@ -6,7 +6,7 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "copy-wasm": "node -e \"require('fs').copyFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm','public/zxing_reader.wasm')\"",
+    "copy-wasm": "node scripts/copy-wasm.js",
     "prebuild": "npm run copy-wasm",
     "predev": "npm run copy-wasm"
   },
