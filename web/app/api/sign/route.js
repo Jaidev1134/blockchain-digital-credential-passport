@@ -3,6 +3,7 @@ import { ethers } from "ethers";
 import { ES256KSigner } from "did-jwt";
 import { createVerifiableCredentialJwt } from "did-jwt-vc";
 import { readAuth, issuerWallet } from "@/lib/serverAuth";
+import { buildFieldTree } from "@/lib/record";
 
 export const dynamic = "force-dynamic";
 
@@ -31,22 +32,28 @@ export async function POST(request) {
       signer: ES256KSigner(ethers.getBytes(wallet.privateKey)),
       alg: "ES256K",
     };
+    const fields = {
+      name: studentName,
+      rollNo: clean(b.rollNo, 40),
+      degree: clean(b.degree, 60),
+      program: clean(b.program, 100),
+      institution: clean(b.institution, 120),
+      cgpa: clean(b.cgpa, 10),
+      graduationYear: Number(b.graduationYear) || undefined,
+    };
+    for (const k of Object.keys(fields)) if (fields[k] === undefined || fields[k] === "") delete fields[k];
+    // Salted hash per field -> Merkle root. The root is signed into the credential and stored on-chain;
+    // the master salt goes only into the encrypted record, so only the student can make field proofs.
+    const tree = buildFieldTree(fields);
     const payload = {
       sub: studentDid,
       nbf: Math.floor(Date.now() / 1000),
       jti: `urn:uuid:${crypto.randomUUID()}`,
+      fieldsRoot: tree.root,
       vc: {
         "@context": ["https://www.w3.org/2018/credentials/v1"],
         type: ["VerifiableCredential", "AcademicCredential"],
-        credentialSubject: {
-          name: studentName,
-          rollNo: clean(b.rollNo, 40),
-          degree: clean(b.degree, 60),
-          program: clean(b.program, 100),
-          institution: clean(b.institution, 120),
-          cgpa: clean(b.cgpa, 10),
-          graduationYear: Number(b.graduationYear) || undefined,
-        },
+        credentialSubject: fields,
       },
     };
     const jwt = await createVerifiableCredentialJwt(payload, issuer);
@@ -56,6 +63,8 @@ export async function POST(request) {
       studentDid,
       credentialHash: ethers.keccak256(ethers.toUtf8Bytes(jwt)),
       subjectHash: ethers.keccak256(ethers.toUtf8Bytes(studentDid)),
+      fieldsRoot: tree.root,
+      masterSalt: tree.masterSalt,
     });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 500 });

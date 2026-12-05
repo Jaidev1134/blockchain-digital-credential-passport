@@ -2,7 +2,10 @@
 // and build the DID resolver for the current network.
 const fs = require("fs");
 const path = require("path");
-const { makeResolver, makeIssuer } = require("./credential");
+const { makeResolver, makeIssuer, issueCredential, didFor } = require("./credential");
+const { keyPairFromWallet, publicKeyHex } = require("./record");
+
+const CONTRACTS_VERSION = 2; // v2 = full encrypted record + field root on-chain
 
 // Hardhat's public test account #1. Only used on local networks.
 const LOCAL_ISSUER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
@@ -20,7 +23,7 @@ function explorerAddress(network, addr) {
 async function deployAll(hre, log = console.log) {
   const { ethers, network } = hre;
   const [admin] = await ethers.getSigners();
-  const out = { network: network.name, chainId: Number((await ethers.provider.getNetwork()).chainId), admin: admin.address, deployedAt: new Date().toISOString(), contracts: {}, deployGas: {} };
+  const out = { version: CONTRACTS_VERSION, network: network.name, chainId: Number((await ethers.provider.getNetwork()).chainId), admin: admin.address, deployedAt: new Date().toISOString(), contracts: {}, deployGas: {} };
 
   async function deploy(name, args = [], factoryOverride) {
     const factory = factoryOverride || (await ethers.getContractFactory(name));
@@ -58,6 +61,14 @@ async function loadDeployment(hre) {
   const file = path.join(DEPLOY_DIR, `${hre.network.name}.json`);
   if (hre.network.name === "hardhat" || !fs.existsSync(file)) return null;
   const d = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (d.version !== CONTRACTS_VERSION) {
+    if (hre.network.name === "sepolia") {
+      throw new Error(
+        `deployments/sepolia.json is from contracts v${d.version || 1}. Deploy v${CONTRACTS_VERSION} first with a NEW key: npm run deploy:sepolia`
+      );
+    }
+    return null; // local chain: just redeploy
+  }
   const code = await hre.ethers.provider.getCode(d.contracts.CredentialRegistry);
   return code === "0x" ? null : d; // stale file (e.g. local node restarted)
 }
@@ -86,6 +97,13 @@ async function setup(hre, { log = console.log } = {}) {
     log(`  Approved issuer ${name} (${issuer.address}) - tx ${rc.hash}`);
   }
 
+  // The university publishes its encryption key once, so it can always open what it issued.
+  const issuerKeys = await keyPairFromWallet(issuerWallet);
+  if ((await credentialRegistry.encryptionKeys(issuer.address)) !== publicKeyHex(issuerKeys)) {
+    const rc = await (await credentialRegistry.registerEncryptionKey(publicKeyHex(issuerKeys))).wait();
+    log(`  Registered the university's encryption key on-chain - tx ${rc.hash}`);
+  }
+
   const resolver = makeResolver({ chainId, provider: ethers.provider, didRegistry: deployment.contracts.EthereumDIDRegistry });
 
   return {
@@ -95,6 +113,7 @@ async function setup(hre, { log = console.log } = {}) {
     admin,
     issuer,
     issuerWallet,
+    issuerKeys,
     issuerRegistry,
     credentialRegistry,
     resolver,
@@ -103,4 +122,19 @@ async function setup(hre, { log = console.log } = {}) {
   };
 }
 
-module.exports = { setup, deployAll, LOCAL_ISSUER_KEY };
+/**
+ * Sign a credential for `studentWallet`, encrypt it for the student and the university,
+ * and send issue(). Returns { cred, studentKeys, studentDid, tx } (or sendIssue() with { send: false }).
+ */
+async function issueFor(ctx, studentWallet, data, { send = true } = {}) {
+  const studentKeys = await keyPairFromWallet(studentWallet);
+  const studentDid = didFor(studentWallet.address, ctx.chainId);
+  const cred = await issueCredential(ctx.issuer, { ...data, studentDid }, {
+    recipientKeys: [publicKeyHex(studentKeys), publicKeyHex(ctx.issuerKeys)],
+  });
+  const sendIssue = () => ctx.credentialRegistry.issue(cred.credentialHash, cred.subjectHash, cred.fieldsRoot, cred.encryptedRecord);
+  if (!send) return { cred, studentKeys, studentDid, sendIssue };
+  return { cred, studentKeys, studentDid, tx: await sendIssue() };
+}
+
+module.exports = { setup, deployAll, issueFor, LOCAL_ISSUER_KEY, CONTRACTS_VERSION };

@@ -6,7 +6,9 @@ export default function QrCard({ value, size = 360, filename = "credential-qr.pn
   const [src, setSrc] = useState("");
   useEffect(() => {
     let live = true;
-    QRCode.toDataURL(value, { errorCorrectionLevel: "L", margin: 2, width: size }).then((u) => live && setSrc(u)).catch(() => {});
+    // High-resolution image with whole pixels per module and a 4-module quiet zone, so a
+    // downloaded QR (≈1,000 characters, very dense) always decodes. It is shown scaled down to `size`.
+    QRCode.toDataURL(value, { errorCorrectionLevel: "L", margin: 4, scale: 10 }).then((u) => live && setSrc(u)).catch(() => {});
     return () => { live = false; };
   }, [value, size]);
   if (!src) return <div className="qr qr-empty" style={{ width: size, height: size }}>Generating QR…</div>;

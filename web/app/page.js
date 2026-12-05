@@ -9,7 +9,7 @@ export default function Home() {
     <>
       <section className="hero">
         <h1>Verify a certificate in seconds,<br />not days.</h1>
-        <p>Universities sign credentials, anchor only a fingerprint on Ethereum, and students carry them as QR codes. Anyone can scan one and see if it is genuine, revoked or forged.</p>
+        <p>Universities sign credentials and store the full record on Ethereum, encrypted for the student. Students carry them as QR codes, or prove a single field. Anyone can scan one and see if it is genuine, revoked or forged.</p>
         <div className="row">
           <Link className="btn" href="/verify">Verify a credential</Link>
           <Link className="btn btn-ghost" href="/issuer">Issue one (university)</Link>
@@ -23,7 +23,7 @@ export default function Home() {
         </Link>
         <Link href="/passport" className="card role-card">
           <div className="who">Holder</div><h3>Student passport</h3>
-          <p className="muted">Sign in with your wallet to see every credential issued to your DID, each with its own QR code.</p>
+          <p className="muted">Sign in with your wallet. Your credentials are read from the blockchain and decrypted in your browser. Share all of one, or just one field.</p>
         </Link>
         <Link href="/verify" className="card role-card">
           <div className="who">Verifier</div><h3>Scan &amp; verify</h3>
@@ -36,9 +36,9 @@ export default function Home() {
           <h2>How it works</h2>
           <ol className="steps">
             <li><b>Sign.</b> The university signs the credential with its DID key (a W3C Verifiable Credential).</li>
-            <li><b>Anchor.</b> Only the credential&apos;s hash goes on-chain, from an approved issuer wallet.</li>
+            <li><b>Store.</b> The hash, a root of salted field hashes and the encrypted full record go on-chain, from an approved issuer wallet.</li>
             <li><b>Share.</b> The student gets a QR code holding the signed credential.</li>
-            <li><b>Verify.</b> The scanner checks the signature, then the blockchain record and revocation status.</li>
+            <li><b>Verify.</b> The scanner checks the signature, then the blockchain record and revocation status. A single-field proof is checked by the contract.</li>
           </ol>
         </div>
         <div className="card">
@@ -49,7 +49,7 @@ export default function Home() {
             <tr><th>CredentialRegistry</th><td><Addr a={config.credentialRegistry} /></td></tr>
             <tr><th>DID registry (ERC-1056)</th><td><Addr a={config.didRegistry} /></td></tr>
           </tbody></table>
-          <p className="muted small" style={{ marginTop: 12 }}>No personal data is stored on-chain. Only hashes, the issuer address and timestamps.</p>
+          <p className="muted small" style={{ marginTop: 12 }}>No readable personal data is on-chain: only hashes, timestamps, the issuer address and ciphertext.</p>
         </div>
       </section>
     </>

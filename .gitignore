@@ -9,3 +9,7 @@ blockchain/out/
 blockchain/deployments/localhost.json
 blockchain/metrics/*localhost*
 .DS_Store
+.env.local
+web/.next/
+web/data/
+web/public/zxing_reader.wasm

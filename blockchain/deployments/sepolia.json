@@ -1,15 +1,16 @@
 {
+  "version": 2,
   "network": "sepolia",
   "chainId": 11155111,
-  "admin": "0xb707A7851430A651D20A545Cbe2A1bD40269225E",
-  "deployedAt": "2026-11-15T16:18:49.751Z",
+  "admin": "0x6d2c740ccAac750A6Ec83E51c64443eF2fF214Df",
+  "deployedAt": "2026-12-04T08:48:23.505Z",
   "contracts": {
-    "IssuerRegistry": "0xC5D6b8ae9B1Df7f2eC4C932a93f957999c1D1D76",
-    "CredentialRegistry": "0x1736990B851760027f2a1154Ba8dE07123C1efC7",
+    "IssuerRegistry": "0x611339d833Ce8A8BCC6282A3F2fa74823CA5a27b",
+    "CredentialRegistry": "0x0e0e1DB769c88A3c518b49bdF4422350b2068Cbd",
     "EthereumDIDRegistry": "0x03d5003bf0e79C5F5223588F347ebA39AfbC3818"
   },
   "deployGas": {
-    "IssuerRegistry": 3794399,
-    "CredentialRegistry": 2503901
+    "IssuerRegistry": 4090917,
+    "CredentialRegistry": 5970247
   }
 }
