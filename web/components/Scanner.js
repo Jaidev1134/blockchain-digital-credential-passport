@@ -32,12 +32,20 @@ export default function Scanner({ onResult }) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError("");
+    e.target.value = ""; // allow choosing the same file again
+    // Our QR codes are dense (~1,000 characters). zxing-cpp (WebAssembly) reads them reliably;
+    // html5-qrcode is kept as a fallback. The .wasm file is served from /public (see package.json).
+    try {
+      const { readBarcodes, prepareZXingModule } = await import("zxing-wasm/reader");
+      prepareZXingModule({ overrides: { locateFile: (path, prefix) => (path.endsWith(".wasm") ? "/zxing_reader.wasm" : prefix + path) } });
+      const [hit] = await readBarcodes(file, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 1 });
+      if (hit?.text) return onResult(hit.text);
+    } catch {}
     try {
       const { Html5Qrcode } = await import("html5-qrcode");
-      const text = await new Html5Qrcode("qr-reader-file").scanFile(file, false);
-      onResult(text);
+      onResult(await new Html5Qrcode("qr-reader-file").scanFile(file, false));
     } catch {
-      setError("No QR code found in that image.");
+      setError("No QR code found in that image. Try a sharper, uncropped image of the QR.");
     }
   }
   useEffect(() => () => { instance.current?.stop?.().catch(() => {}); }, []);

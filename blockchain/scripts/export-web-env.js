@@ -33,4 +33,4 @@ const lines = [
 ];
 const out = path.join(__dirname, "..", "..", "web", ".env.local");
 fs.writeFileSync(out, lines.join("\n"));
-console.log(`Wrote web/.env.local for ${net}. Start the site with: cd ../web && npm run dev`);
+console.log(`Wrote web/.env.local for ${net}. Then: cd ../web && npm run build && npm start`);

@@ -6,7 +6,7 @@ Everyone on the team should be able to explain every line below. Two contracts, 
 
 - **IssuerRegistry** = the list of universities we trust. Only the admin can change it.
 - **CredentialRegistry** = for every credential, a fingerprint (hash) plus who issued it, when, and whether it was revoked.
-- The actual credential (name, CGPA, degree) is **not** on-chain. It is a signed JWT held by the student and put in the QR code.
+- **v2:** the full credential (name, CGPA, degree) is now **also** on-chain, but encrypted, so only the student and the university can read it. A Merkle root of salted field hashes lets the student prove one field. See "Version 2 additions" below.
 
 ---
 
@@ -18,9 +18,9 @@ struct Issuer { string name; string did; bool active; uint40 addedAt; }
 One record per university. `did` is its decentralized identifier, e.g. `did:ethr:0xaa36a7:0xAbc…`. `uint40` holds a Unix timestamp (enough until year 36,000) and uses less storage than `uint256`.
 
 ```solidity
-address public immutable admin;
+address public admin;
 ```
-The deployer's address. `immutable` means it is written into the contract's bytecode at deployment and can never change. Reading it costs almost no gas.
+The deployer's address. In v1 it was `immutable` (fixed forever). v2 makes it a normal variable so `transferAdmin(newAdmin)` can hand the role to a new key, for example if the old key leaks. Only the current admin can call it, and it emits `AdminTransferred`.
 
 ```solidity
 mapping(address => Issuer) private issuers;
@@ -90,6 +90,50 @@ Checks: the credential exists (`NotFound`), the caller is the original issuer (`
 
 ### verify(credentialHash) — `view`
 Returns `exists, issuer, issuedAt, revoked, revokedAt, issuerActive, subjectHash`. Free to call (no transaction, no gas) because it only reads. The verifier app calls this after checking the signature.
+
+---
+
+## Version 2 additions (CredentialRegistry)
+
+### New storage
+| Slot | Variable | What it holds |
+|---|---|---|
+| 0 | `credentials` | struct, now **3 slots**: issuer+issuedAt+revokedAt, subjectHash, **fieldsRoot** |
+| 1, 2 | `totalIssued`, `totalRevoked` | counters (unchanged) |
+| 3 | `encryptedRecords` | credentialHash → ciphertext of the full signed credential (`bytes`) |
+| 4 | `subjectCredentials` | hash of student DID → list of credential hashes (replaces the database) |
+| 5 | `issuerCredentials` | issuer address → list of credential hashes |
+| 6 | `encryptionKeys` | wallet → its 32-byte X25519 public encryption key |
+
+**Where does a long `bytes` value live?** Its slot `keccak256(abi.encode(key, 3))` holds `length * 2 + 1`; the data itself starts at `keccak256(thatSlot)` and fills `ceil(length / 32)` slots. `show-storage.js` reads all of them.
+
+### issue(credentialHash, subjectHash, fieldsRoot, encryptedRecord)
+Same checks as v1, plus `EmptyRecord` and `RecordTooLarge` (max 4096 bytes). It stores the struct, the ciphertext, and pushes the hash into the student's and the issuer's lists. Gas: about **1.1 million** locally (13.6x v1), because ~1,270 bytes = 40 new storage slots at ~22,000 gas each.
+
+### getRecord / credentialsOf / credentialsIssuedBy — `view`
+Free reads. The passport page calls `credentialsOf(hash(studentDID))`, then `getRecord` for each, and decrypts in the browser.
+
+### registerEncryptionKey(publicKey)
+A wallet publishes its public encryption key. The key pair comes from `keccak256(signature of a fixed message)`: MetaMask signatures are deterministic, so the same wallet always gets the same key and nothing new has to be stored.
+
+### verifyField(credentialHash, field, value, salt, proof) — `view`
+Selective disclosure. `leaf = keccak256(abi.encode(field, value, salt))`; then for every proof hash, hash the pair in sorted order. If the result equals the stored `fieldsRoot`, the field is part of the credential. The **salt** is random per field, so nobody can guess a CGPA by hashing "8.11", "8.12"... and comparing.
+
+### How the encryption works (off-chain, `lib/record.js`)
+1. Random 32-byte content key encrypts the record (XSalsa20-Poly1305, `nacl.secretbox`).
+2. That content key is encrypted separately for the student's and the university's public keys (`nacl.box`).
+3. All of it goes into `encryptedRecord`. Anyone can read the bytes; only those two keys can open them.
+
+### More viva questions
+| Question | Answer |
+|---|---|
+| Is the student's data on the blockchain? | Yes, all of it, but encrypted. Etherscan shows only ciphertext and hashes. |
+| Why not plain text on-chain? | It would be public forever and could never be deleted, which breaks the DPDP Act's right to erasure. |
+| How can it be "deleted"? | Crypto-shredding: if the keys are discarded the ciphertext becomes permanently unreadable. |
+| Why is v2 so much more expensive? | Storage is the costliest thing on Ethereum: ~22,000 gas per new 32-byte slot. 1.3 KB is about 40 slots. Verification is still free. |
+| What is a Merkle root? | One hash that commits to many values. With a short proof you can show one value is included without revealing the others. |
+| Why derive the key from a signature? | The student already has a wallet; no new password or key file to lose. The same wallet always recreates the same key. |
+| Can the university read the record? | Yes, it is encrypted for both. A stranger's key cannot open it (tested). |
 
 ---
 

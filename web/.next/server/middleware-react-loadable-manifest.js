@@ -1,1 +1,0 @@
-self.__REACT_LOADABLE_MANIFEST='{"components\\\\Scanner.js -> html5-qrcode":{"id":3505,"files":["static/chunks/7cb1fa1f.8aa99c163dd14371.js","static/chunks/505.04cabdc5f1a1719e.js"]}}';

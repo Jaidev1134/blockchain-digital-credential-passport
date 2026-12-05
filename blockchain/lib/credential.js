@@ -5,6 +5,7 @@ const { ES256KSigner, decodeJWT } = require("did-jwt");
 const { createVerifiableCredentialJwt, verifyCredential } = require("did-jwt-vc");
 const { Resolver } = require("did-resolver");
 const { getResolver } = require("ethr-did-resolver");
+const { buildFieldTree, encryptRecord } = require("./record");
 
 const STATUS = {
   VALID: "VALID",
@@ -44,24 +45,46 @@ function makeIssuer(privateKey, chainId) {
   };
 }
 
+/** The fields that make up an academic record (also the leaves of the selective-disclosure tree). */
+function subjectFields({ studentName, rollNo, degree, program, institution, cgpa, graduationYear }) {
+  const f = { name: studentName, rollNo, degree, program, institution, cgpa, graduationYear };
+  for (const k of Object.keys(f)) if (f[k] === undefined || f[k] === null || f[k] === "") delete f[k];
+  return f;
+}
+
 /**
- * Create and sign an academic credential.
- * Returns the JWT (this is what goes into the QR code) and the hashes for the chain.
+ * Create and sign an academic credential, and prepare everything that goes on-chain.
+ *  - jwt: the signed W3C credential (what goes into the QR code)
+ *  - credentialHash / subjectHash: the fingerprints (as in v1)
+ *  - fieldsRoot + masterSalt: selective-disclosure commitment (root on-chain, salt stays private)
+ *  - encryptedRecord: the full record, encrypted for `recipientKeys` (student + issuer), stored on-chain
  */
-async function issueCredential(issuer, { studentDid, studentName, rollNo, degree, program, institution, cgpa, graduationYear }) {
+async function issueCredential(issuer, data, { recipientKeys = [] } = {}) {
   const now = Math.floor(Date.now() / 1000);
+  const fields = subjectFields(data);
+  const tree = buildFieldTree(fields);
   const payload = {
-    sub: studentDid,
+    sub: data.studentDid,
     nbf: now,
     jti: `urn:uuid:${crypto.randomUUID()}`,
+    fieldsRoot: tree.root,
     vc: {
       "@context": ["https://www.w3.org/2018/credentials/v1"],
       type: ["VerifiableCredential", "AcademicCredential"],
-      credentialSubject: { name: studentName, rollNo, degree, program, institution, cgpa, graduationYear },
+      credentialSubject: fields,
     },
   };
   const jwt = await createVerifiableCredentialJwt(payload, issuer);
-  return { jwt, credentialHash: hashCredential(jwt), subjectHash: hashSubject(studentDid) };
+  const out = {
+    jwt,
+    credentialHash: hashCredential(jwt),
+    subjectHash: hashSubject(data.studentDid),
+    fields,
+    fieldsRoot: tree.root,
+    masterSalt: tree.masterSalt,
+  };
+  if (recipientKeys.length) out.encryptedRecord = encryptRecord({ v: 1, jwt, masterSalt: tree.masterSalt }, recipientKeys);
+  return out;
 }
 
 /** keccak256 of the full signed JWT: any change to any byte changes this hash. */
@@ -166,6 +189,7 @@ module.exports = {
   makeResolver,
   makeIssuer,
   issueCredential,
+  subjectFields,
   hashCredential,
   hashSubject,
   verifyCredentialJwt,

@@ -3,6 +3,7 @@
 import { ethers } from "ethers";
 import { config } from "./config";
 import { credentialRegistryAbi } from "./abi";
+import { KEY_MESSAGE, keyPairFromSignature, publicKeyHex } from "./record";
 
 export async function connectWallet() {
   if (typeof window === "undefined" || !window.ethereum) {
@@ -49,3 +50,14 @@ export async function getAuthHeader(signer) {
 
 export const qrBase = () => (config.baseUrl || window.location.origin).replace(/\/$/, "");
 export const verifyLink = (jwt) => `${qrBase()}/verify#${jwt}`;
+
+// Encryption key = derived from a signature of a fixed message (free). Kept in memory only.
+const keyCache = new Map();
+export async function getEncryptionKeys(signer) {
+  const address = await signer.getAddress();
+  if (!keyCache.has(address)) {
+    const kp = keyPairFromSignature(await signer.signMessage(KEY_MESSAGE));
+    keyCache.set(address, { ...kp, publicKeyHex: publicKeyHex(kp) });
+  }
+  return keyCache.get(address);
+}

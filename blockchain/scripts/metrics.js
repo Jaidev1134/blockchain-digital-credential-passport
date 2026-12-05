@@ -5,8 +5,9 @@ const fs = require("fs");
 const path = require("path");
 const hre = require("hardhat");
 const { ethers } = hre;
-const { setup } = require("../lib/setup");
-const { STATUS, didFor, issueCredential, verifyCredentialJwt, tamperJwt, makeIssuer } = require("../lib/credential");
+const { setup, issueFor } = require("../lib/setup");
+const { STATUS, didFor, issueCredential, verifyCredentialJwt, tamperJwt, makeIssuer, hashSubject } = require("../lib/credential");
+const { decryptRecord, discloseField } = require("../lib/record");
 
 const RUNS = Number(process.env.RUNS || 10);
 const TAMPER_CASES = Number(process.env.TAMPER_CASES || 20);
@@ -24,27 +25,42 @@ async function timedTx(sendPromise) {
   return { ms: performance.now() - t0, gas: Number(rc.gasUsed), feeEth: Number(ethers.formatEther(rc.gasUsed * rc.gasPrice)), gwei: Number(ethers.formatUnits(rc.gasPrice, "gwei")), hash: rc.hash };
 }
 
-const sample = (studentDid, i) => ({ studentDid, studentName: `Student ${i}`, rollNo: `BL.EN.U4CSE23${String(i).padStart(3, "0")}`, degree: "B.Tech", program: "Computer Science and Engineering", institution: "Amrita Vishwa Vidyapeetham, Bengaluru", cgpa: "8.50", graduationYear: 2027 });
+const sample = (studentDid, i) => ({ ...(studentDid && { studentDid }), studentName: `Student ${i}`, rollNo: `BL.EN.U4CSE23${String(i).padStart(3, "0")}`, degree: "B.Tech", program: "Computer Science and Engineering", institution: "Amrita Vishwa Vidyapeetham, Bengaluru", cgpa: "8.50", graduationYear: 2027 });
 
 async function main() {
   const ctx = await setup(hre);
   const { issuer, credentialRegistry, resolver, chainId } = ctx;
   const opts = { resolver, credentialRegistry };
-  const m = { sign: [], issue: [], revoke: [], verifyValid: [], verifyRevoked: [], jwtBytes: [], qrChars: [] };
+  const m = { sign: [], issue: [], revoke: [], verifyValid: [], verifyRevoked: [], jwtBytes: [], qrChars: [], recordBytes: [], readDecrypt: [], fieldProof: [] };
   const issued = [];
   const txs = [];
 
   console.log(`Running ${RUNS} issue/verify/revoke cycles on ${ctx.network}...`);
   for (let i = 0; i < RUNS; i++) {
-    const studentDid = didFor(ethers.Wallet.createRandom().address, chainId);
+    const student = ethers.Wallet.createRandom();
     const t0 = performance.now();
-    const cred = await issueCredential(issuer, sample(studentDid, i));
+    const { cred, studentKeys, studentDid, sendIssue } = await issueFor(ctx, student, sample(null, i), { send: false }); // sign + encrypt
     m.sign.push(performance.now() - t0);
     m.jwtBytes.push(cred.jwt.length);
+    m.recordBytes.push(ethers.dataLength(cred.encryptedRecord));
     m.qrChars.push(`${process.env.VERIFY_BASE_URL || "http://localhost:3000/verify"}#${cred.jwt}`.length);
 
-    const iss = await timedTx(credentialRegistry.issue(cred.credentialHash, cred.subjectHash));
+    const iss = await timedTx(sendIssue());
     m.issue.push(iss);
+
+    // Student reads the passport from the chain and decrypts it
+    const r0 = performance.now();
+    const ids = await credentialRegistry.credentialsOf(hashSubject(studentDid));
+    const [, enc] = await credentialRegistry.getRecord(ids[0]);
+    const opened = decryptRecord(enc, studentKeys.secretKey);
+    m.readDecrypt.push(performance.now() - r0);
+    if (!opened || opened.jwt !== cred.jwt) throw new Error("Decrypted record does not match");
+
+    // Selective disclosure check (free read)
+    const d = discloseField(cred.fields, opened.masterSalt, "cgpa");
+    const f0 = performance.now();
+    if (!(await credentialRegistry.verifyField(cred.credentialHash, d.field, d.value, d.salt, d.proof))) throw new Error("Field proof failed");
+    m.fieldProof.push(performance.now() - f0);
     txs.push({ action: "issue", hash: iss.hash });
 
     const v = await verifyCredentialJwt(cred.jwt, opts);
@@ -83,7 +99,7 @@ async function main() {
   }
   for (let i = 0; i < 5; i++) {
     const fake = makeIssuer(ethers.Wallet.createRandom().privateKey, chainId);
-    const cred = await issueCredential(fake, sample(didFor(ethers.Wallet.createRandom().address, chainId), 900 + i));
+    const cred = await issueCredential(fake, sample(didFor(ethers.Wallet.createRandom().address, chainId), 900 + i), { recipientKeys: [] });
     const v = await verifyCredentialJwt(cred.jwt, opts);
     detection.forgedIssuer.total++;
     if (v.status === STATUS.UNKNOWN_ISSUER) detection.forgedIssuer.detected++;
@@ -107,8 +123,11 @@ async function main() {
     revoke: { gas: stats(m.revoke.map((x) => x.gas)), confirmMs: stats(m.revoke.map((x) => x.ms)), feeEth: stats(m.revoke.map((x) => x.feeEth), 18) },
     verify: { validMs: stats(m.verifyValid), revokedMs: stats(m.verifyRevoked), costEth: 0 },
     signMs: stats(m.sign),
-    payload: { jwtChars: stats(m.jwtBytes), qrChars: stats(m.qrChars) },
-    onChainBytesPerCredential: 64,
+    readDecryptMs: stats(m.readDecrypt),
+    fieldProofMs: stats(m.fieldProof),
+    payload: { jwtChars: stats(m.jwtBytes), qrChars: stats(m.qrChars), recordBytes: stats(m.recordBytes) },
+    onChainBytesPerCredential: 96 + Math.ceil(stats(m.recordBytes).mean / 32) * 32 + 32 + 64, // struct + record data + length + 2 index entries
+    baselineV1: loadV1(ctx.network),
     detection,
     transactions: txs.map((t) => ({ ...t, link: ctx.txLink(t.hash) })),
   };
@@ -119,6 +138,16 @@ async function main() {
   fs.writeFileSync(path.join(dir, `results-${ctx.network}.md`), toMarkdown(results));
   console.log("\n" + toMarkdown(results));
   console.log(`Saved metrics/results-${ctx.network}.json and .md`);
+}
+
+function loadV1(network) {
+  try {
+    const f = path.join(__dirname, "..", "metrics", `results-${network === "localhost" ? "localhost" : network}-v1.json`);
+    const v = JSON.parse(fs.readFileSync(f, "utf8"));
+    return { issueGas: v.issue.gas.mean, revokeGas: v.revoke.gas.mean, issueConfirmMedianMs: v.issue.confirmMs.median, verifyMedianMs: v.verify.validMs.median, bytes: 64 };
+  } catch {
+    return null;
+  }
 }
 
 function toMarkdown(r) {
@@ -137,19 +166,36 @@ function toMarkdown(r) {
     `| revoke() | ${r.revoke.gas.mean} | ${r.revoke.feeEth.mean} |`,
     `| verify() (read-only call) | 0 | 0 |`,
     ``,
-    `Mean gas price during issue(): ${r.issue.gasPriceGwei.mean} gwei. On-chain storage per credential: ${r.onChainBytesPerCredential} bytes (2 slots).`,
+    `Mean gas price during issue(): ${r.issue.gasPriceGwei.mean} gwei. On-chain storage per credential: about ${r.onChainBytesPerCredential} bytes (3 struct slots + encrypted record + 2 index entries).`,
+    ``,
+    ...(r.baselineV1
+      ? [
+          `## v1 (hash only) vs v2 (full encrypted record on-chain)`,
+          `| Metric | v1 hash only | v2 full record |`,
+          `|---|---|---|`,
+          `| issue() gas | ${r.baselineV1.issueGas} | ${r.issue.gas.mean} (${(r.issue.gas.mean / r.baselineV1.issueGas).toFixed(1)}x) |`,
+          `| revoke() gas | ${r.baselineV1.revokeGas} | ${r.revoke.gas.mean} |`,
+          `| issue() confirmation, median (ms) | ${r.baselineV1.issueConfirmMedianMs} | ${r.issue.confirmMs.median} |`,
+          `| Verify, median (ms) | ${r.baselineV1.verifyMedianMs} | ${r.verify.validMs.median} |`,
+          `| Bytes on-chain per credential | 64 | ~${r.onChainBytesPerCredential} |`,
+          `| Database needed | yes | no |`,
+          ``,
+        ]
+      : []),
     ``,
     `## Time (ms)`,
     `| Metric | Mean | Median | Min | Max |`,
     `|---|---|---|---|---|`,
-    row("Sign credential (off-chain)", r.signMs),
+    row("Sign + encrypt credential (off-chain)", r.signMs),
     row("issue() confirmation", r.issue.confirmMs),
     row("revoke() confirmation", r.revoke.confirmMs),
     row("Verify (valid credential)", r.verify.validMs),
     row("Verify (revoked credential)", r.verify.revokedMs),
+    row("Student reads + decrypts record from chain", r.readDecryptMs),
+    row("verifyField() selective-disclosure check", r.fieldProofMs),
     ``,
     `## Size`,
-    `Signed credential (JWT): ${r.payload.jwtChars.mean} characters. Full QR payload: ${r.payload.qrChars.mean} characters.`,
+    `Signed credential (JWT): ${r.payload.jwtChars.mean} characters. Full QR payload: ${r.payload.qrChars.mean} characters. Encrypted record on-chain: ${r.payload.recordBytes.mean} bytes.`,
     ``,
     `## Detection accuracy`,
     `| Case | Correct result |`,

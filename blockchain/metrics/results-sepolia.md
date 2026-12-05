@@ -1,34 +1,47 @@
 # Metrics - sepolia (chainId 11155111)
 
-10 runs, 2026-11-15T17:53:41.890Z
+5 runs, 2026-12-04T08:59:36.597Z
 
 ## Gas and cost
 | Operation | Gas used | Fee (ETH, mean) |
 |---|---|---|
-| Deploy IssuerRegistry | 3794399 | - |
-| Deploy CredentialRegistry | 2503901 | - |
-| issue() | 257076.4 | 4.216052e-12 |
-| revoke() | 42371.6 | 7.20317e-13 |
+| Deploy IssuerRegistry | 4090917 | - |
+| Deploy CredentialRegistry | 5970247 | - |
+| issue() | 5246524.4 | 0.000004596733899484 |
+| revoke() | 42413 | 3.2228854089e-8 |
 | verify() (read-only call) | 0 | 0 |
 
-Mean gas price during issue(): 1.64e-8 gwei. On-chain storage per credential: 64 bytes (2 slots).
+Mean gas price during issue(): 0.0008761484 gwei. On-chain storage per credential: about 1472 bytes (3 struct slots + encrypted record + 2 index entries).
+
+## v1 (hash only) vs v2 (full encrypted record on-chain)
+| Metric | v1 hash only | v2 full record |
+|---|---|---|
+| issue() gas | 257076.4 | 5246524.4 (20.4x) |
+| revoke() gas | 42371.6 | 42413 |
+| issue() confirmation, median (ms) | 12041.46 | 18335.29 |
+| Verify, median (ms) | 166.6 | 423.7 |
+| Bytes on-chain per credential | 64 | ~1472 |
+| Database needed | yes | no |
+
 
 ## Time (ms)
 | Metric | Mean | Median | Min | Max |
 |---|---|---|---|---|
-| Sign credential (off-chain) | 10.46 | 2.02 | 1.4 | 87.98 |
-| issue() confirmation | 17020.53 | 12041.46 | 4111.96 | 36144.05 |
-| revoke() confirmation | 11756.81 | 11943.47 | 11409.86 | 12011.75 |
-| Verify (valid credential) | 169.81 | 166.6 | 152.5 | 226.1 |
-| Verify (revoked credential) | 161.68 | 160.1 | 152.5 | 172.2 |
+| Sign + encrypt credential (off-chain) | 23.07 | 14.36 | 10.97 | 60.89 |
+| issue() confirmation | 17359.25 | 18335.29 | 8077.54 | 30225.13 |
+| revoke() confirmation | 11453.12 | 12498.69 | 10407.55 | 12498.69 |
+| Verify (valid credential) | 433.88 | 423.7 | 369.8 | 514.3 |
+| Verify (revoked credential) | 404.25 | 408.7 | 399.8 | 408.7 |
+| Student reads + decrypts record from chain | 279.64 | 283.14 | 258.01 | 295.64 |
+| verifyField() selective-disclosure check | 137.77 | 138.43 | 128.05 | 142.69 |
 
 ## Size
-Signed credential (JWT): 854 characters. Full QR payload: 883 characters.
+Signed credential (JWT): 964 characters. Full QR payload: 993 characters. Encrypted record on-chain: 1280 bytes.
 
 ## Detection accuracy
 | Case | Correct result |
 |---|---|
-| Genuine credentials accepted as VALID | 5/5 (100%) |
+| Genuine credentials accepted as VALID | 3/3 (100%) |
 | Tampered credentials flagged TAMPERED | 20/20 (100%) |
 | Forged-issuer credentials flagged UNKNOWN_ISSUER | 5/5 (100%) |
-| Revoked credentials flagged REVOKED | 5/5 (100%) |
+| Revoked credentials flagged REVOKED | 2/2 (100%) |
